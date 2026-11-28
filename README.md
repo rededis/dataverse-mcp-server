@@ -17,7 +17,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 | `list_entities` | List Dataverse tables with optional prefix and solution filters |
 | `list_solutions` | List Dataverse solutions (use `uniquename` to filter `list_entities`) |
 | `get_entity_schema` | Get attributes of a specific table — choice columns carry an `option_set` summary |
-| `query_records` | Query records with OData $filter, $select, $top, $orderby, $expand |
+| `query_records` | Query records with OData $filter, $select, $orderby, $expand, and either $top or a page size; a result longer than one page returns a cursor for the next page |
 | `get_record` | Get a single record by ID |
 | `create_record` | Create a record |
 | `update_record` | Update a record |
@@ -161,13 +161,17 @@ DATAVERSE_MAX_QUEUE_LENGTH=100            # optional, requests that may wait for
 DATAVERSE_MAX_QUEUE_WAIT_MS=10000         # optional, longest wait for a free slot in ms (default 10000, max 120000)
 DATAVERSE_MAX_ATTEMPTS=3                  # optional, times a throttled request is sent, the first try included (default 3, 1 to 10)
 DATAVERSE_MAX_RETRY_WAIT_MS=15000         # optional, longest wait on throttling per request in ms (default 15000, max 120000)
+DATAVERSE_DEFAULT_PAGE_SIZE=5000          # optional, rows per query_records page when the call names neither top nor page_size (default 5000; 50 on the HTTP server)
+DATAVERSE_MAX_PAGE_SIZE=5000              # optional, largest top or page_size a query_records call may name (default 5000; 200 on the HTTP server; 1 to 5000)
 ```
 
 `DATAVERSE_REQUEST_TIMEOUT_MS` bounds how long a tool call waits for Dataverse. Dataverse itself cancels any operation after 2 minutes, hence the maximum. Schema changes such as `create_entity` with many columns can take longer than the 30-second default. When that happens the tool reports a timeout, but Dataverse still finishes the change, so check before retrying, or raise the value.
 
+`query_records` returns `{"records": [...], "more": ..., "cursor": "..."}`. A result longer than one page has `"more": true` and a `cursor`; the agent calls `query_records` again with the same `entity_set` and only that cursor to read the next page, until `"more"` is `false`. The page size is the call's `page_size`, or `DATAVERSE_DEFAULT_PAGE_SIZE`. A call with `top` gets at most `top` records and no cursor: when exactly `top` come back, `"more"` is `"unknown"`. `top` and `page_size` above `DATAVERSE_MAX_PAGE_SIZE` are refused, and so is a default page size above the maximum. Dataverse never returns more than 5000 rows per page (500 for elastic tables).
+
 #### Service protection limits
 
-Dataverse throttles each user with [service protection limits](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits) and answers `429 Too Many Requests` when one is reached. Parallel tool calls can reach them even from one machine. The server handles this in two ways, and all five `DATAVERSE_MAX_*` variables above are optional:
+Dataverse throttles each user with [service protection limits](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits) and answers `429 Too Many Requests` when one is reached. Parallel tool calls can reach them even from one machine. The server handles this in two ways, and the five variables that control it (`DATAVERSE_MAX_CONCURRENCY` to `DATAVERSE_MAX_RETRY_WAIT_MS` above) are optional:
 
 - **It limits what it sends.** At most `DATAVERSE_MAX_CONCURRENCY` requests are in flight; the rest wait in arrival order. A request is turned away with a "Dataverse is busy" error when `DATAVERSE_MAX_QUEUE_LENGTH` requests are already waiting, or when it has waited `DATAVERSE_MAX_QUEUE_WAIT_MS` without getting a slot.
 - **It retries a 429.** The server waits for as long as the `Retry-After` header says, then resends, up to `DATAVERSE_MAX_ATTEMPTS` sends in total. While it waits, no other request is sent either, because Dataverse extends the wait for a client that keeps sending. Other requests are held back for the wait Dataverse asked for, but never longer than `DATAVERSE_MAX_RETRY_WAIT_MS`: a `Retry-After` of several minutes fails the call that received it and does not stop the rest for that long. If the waits of one request would add up to more than `DATAVERSE_MAX_RETRY_WAIT_MS`, the tool call fails at once with an error that says in how many seconds to retry.

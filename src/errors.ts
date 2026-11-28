@@ -169,7 +169,8 @@ export type RefusalCheck =
   | "body"
   | "unknown-entity-set"
   | "path"
-  | "identity-headers";
+  | "identity-headers"
+  | "cursor";
 
 /**
  * A call refused by a check of this server, before or instead of reaching

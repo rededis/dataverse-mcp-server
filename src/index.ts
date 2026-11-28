@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { config } from "dotenv";
+import { STDIO_PAGE_SIZE } from "./config.js";
 import { createDataverseClient, readDataverseSettings } from "./dataverse.js";
 import { registerSetupTool } from "./setup.js";
 import { registerAllTools } from "./tools/all.js";
@@ -26,7 +27,10 @@ if (existsSync(cwdEnvPath)) {
   );
 }
 
-const { settings, missing, invalid } = readDataverseSettings(process.env);
+const { settings, missing, invalid } = readDataverseSettings(
+  process.env,
+  STDIO_PAGE_SIZE,
+);
 
 // Read version from package.json so it stays in sync with the npm release —
 // avoids reporting a stale MCP server version on every bump.
@@ -54,13 +58,14 @@ function chooseTools(): (server: McpServer) => void {
   }
 
   const client = createDataverseClient(settings);
-  const { entityPrefix, solutionName, allowDelete } = settings;
+  const { entityPrefix, solutionName, allowDelete, pageSize } = settings;
 
   return (server) =>
     registerAllTools(server, {
       client,
       entityPrefix,
       solutionName,
+      pageSize,
       permissions: stdioPermissions(allowDelete),
       deleteStubs: true,
     });

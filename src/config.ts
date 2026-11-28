@@ -107,6 +107,56 @@ const SERVICE_PROTECTION_VARIABLES = [
 ] as const;
 
 /**
+ * How many records one `query_records` call returns (#193): the page size
+ * sent when the call names neither `top` nor `page_size`, and the largest
+ * `top` or `page_size` a call may name. Dataverse ignores a page size above
+ * 5000.
+ */
+export interface PageSizeSettings {
+  default: number;
+  max: number;
+}
+
+/** The stdio package's page sizes: Dataverse's own default and maximum. */
+export const STDIO_PAGE_SIZE: PageSizeSettings = { default: 5000, max: 5000 };
+
+/**
+ * The HTTP server's page sizes: a 5000-row page was about 2 MB, against a
+ * tool-result limit of about 150k characters on the client side (#47).
+ */
+export const HTTP_PAGE_SIZE: PageSizeSettings = { default: 50, max: 200 };
+
+const PAGE_SIZE_RANGE = { min: 1, max: 5000 };
+
+/**
+ * DATAVERSE_DEFAULT_PAGE_SIZE and DATAVERSE_MAX_PAGE_SIZE over the entry
+ * point's defaults. A default above the maximum is a problem too, whichever
+ * of the two was set: every call that names neither `top` nor `page_size`
+ * would ask for more than any call may.
+ */
+export function readPageSizeSettings(
+  env: Record<string, string | undefined>,
+  defaults: PageSizeSettings,
+): { settings: PageSizeSettings; problems: string[] } {
+  const problems: string[] = [];
+  const read = (name: string, fallback: number) => {
+    const result = readWholeNumber(name, env[name], PAGE_SIZE_RANGE);
+    if (!result.ok) problems.push(result.problem);
+    return result.ok ? (result.value ?? fallback) : fallback;
+  };
+  const settings = {
+    default: read("DATAVERSE_DEFAULT_PAGE_SIZE", defaults.default),
+    max: read("DATAVERSE_MAX_PAGE_SIZE", defaults.max),
+  };
+  if (problems.length === 0 && settings.default > settings.max) {
+    problems.push(
+      `DATAVERSE_DEFAULT_PAGE_SIZE=${settings.default} is above DATAVERSE_MAX_PAGE_SIZE=${settings.max}`,
+    );
+  }
+  return { settings, problems };
+}
+
+/**
  * The limits of #74 from the environment: the usable values, and a line for
  * each value that is set and wrong.
  */

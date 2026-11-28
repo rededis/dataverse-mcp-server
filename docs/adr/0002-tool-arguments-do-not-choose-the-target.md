@@ -175,9 +175,19 @@ here: `entity-set-name`, `record-id`, `logical-name` (rule 1),
 `operation-name` (rule 3), `binding` and `parameter-name` (an operation's
 arguments), `picklist-location` (a choice list named two ways), `allowlist`
 (rule 6), `body` (rule 5), `unknown-entity-set` (rule 4), `path` and
-`identity-headers` (rule 2). The audit log adds one of its own,
-`tool-not-in-role`, which no tool throws.
+`identity-headers` (rule 2), and `cursor` (below). The audit log adds one
+of its own, `tool-not-in-role`, which no tool throws.
 
+- _Added 2026-11-28 with #193._ `query_records` continues a listing from a
+  cursor, which carries Dataverse's `@odata.nextLink` without the base URL.
+  A next link taken back as a URL would let the argument choose the host the
+  token goes to: the client sends any absolute URL as it is (rule 2). So the
+  server issues no cursor for a next link outside its own environment, and
+  refuses a cursor (`cursor`) whose path does not start with
+  `/<entity_set>?` for the call's own, already checked, `entity_set`, before
+  any request; the path then also passes rule 2's check and the entity set
+  rule 4's. The cursor is not signed: what an agent could change in it is
+  checked as in a fresh call.
 - Messages to the agent are unchanged. A value refused for its shape is kept
   on the error (`value`) only so the log can fingerprint it; it is never
   logged as it is.

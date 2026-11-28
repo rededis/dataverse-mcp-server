@@ -7,12 +7,14 @@ import {
   RefusedError,
 } from "./errors.js";
 import { FetchExecutor, type RequestExecutor } from "./executor.js";
-import type { RequestObserver } from "./http.js";
+import type { Listing, RequestObserver } from "./http.js";
 
 export interface DataverseRequestOptions {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Reported to the observer with the response, for the audit log. */
+  listing?: Listing;
 }
 
 export interface DataverseClientOptions {
@@ -39,7 +41,7 @@ const UNSAFE_PATH = /(^|\/)\.{1,2}(\/|$)|%2e|\\|#|[\x00-\x1f\x7f]/i;
  * this catches the tool that forgot. Absolute URLs are Dataverse's own
  * (`@odata.nextLink`) and pass.
  */
-function assertPathStaysPut(path: string): void {
+export function assertPathStaysPut(path: string): void {
   // split always returns at least one element; the default never applies.
   const [beforeQuery = ""] = path.split("?", 1);
   if (UNSAFE_PATH.test(beforeQuery)) {
@@ -118,6 +120,16 @@ export class DataverseClient {
     });
   }
 
+  /**
+   * A URL of this client's own environment as a path to pass back to
+   * request(), such as an `@odata.nextLink`; undefined for any other URL.
+   */
+  pathOf(url: string): string | undefined {
+    if (!url.startsWith(this.baseUrl)) return undefined;
+    const path = url.slice(this.baseUrl.length);
+    return path.startsWith("/") ? path : undefined;
+  }
+
   async request(
     path: string,
     options: DataverseRequestOptions = {},
@@ -188,13 +200,17 @@ export class DataverseClient {
       this.observer.answered({
         records: Array.isArray(page?.value) ? page.value.length : undefined,
         more: typeof page?.["@odata.nextLink"] === "string",
+        ...(options.listing && { listing: options.listing }),
       });
     }
     return parsed;
   }
 
-  async get(path: string): Promise<unknown> {
-    return this.request(path);
+  async get(
+    path: string,
+    options: Pick<DataverseRequestOptions, "headers" | "listing"> = {},
+  ): Promise<unknown> {
+    return this.request(path, options);
   }
 
   async post(path: string, body: unknown): Promise<unknown> {

@@ -467,7 +467,7 @@ line is built:
   `actAs`, `requestId`, `tool`, the names the call used (`entitySet`,
   `columns`, `top`, `id`, `operation`, `fields`, `params`, `entity`,
   `attribute`, `optionSet`), `outcome`, the result (`records`, `more`,
-  `createdId`) and what it cost (`dataverseRequests`, `throttled`,
+  `createdId`; `pageSize`, `chain` and `page` since #193, below) and what it cost (`dataverseRequests`, `throttled`,
   `heldBack`, `retries`). `outcome` is `ok`; `refused` with `check` (the
   names are ADR-0002's) and `got` (a fingerprint); `dataverse-error` with
   `error: {class, status, code, reason}`, each only when known; or `error`
@@ -487,6 +487,17 @@ line is built:
   and only then exits. If stdout's reader goes away, the server keeps
   serving and says once on stderr that audit lines are being lost: losing
   the log is not made into losing the service.
+
+_Added on 2026-11-28 (#193)._ `query_records` returns its result a page at a
+time, and its line gains `pageSize` (the `odata.maxpagesize` the call sent;
+absent for a call with `top`, which sends none), `chain` (16 hex digits,
+random, the same on every page of one listing) and `page` (1, 2, …).
+`records` and `more` stay per call: one call is one Dataverse request for
+rows. The cursor that continues a listing is never logged, nor any part of
+it: it holds the query's `$filter` literals and the record ids of the paging
+cookie. `chain` and `page` travel in that cursor, which is not signed, so an
+agent can forge them: they link the lines of honest traffic, and prove
+nothing.
 
 ### 13. Two independent release lines
 

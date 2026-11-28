@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { HTTP_PAGE_SIZE } from "../config.js";
 import { createDataverseClient, readDataverseSettings } from "../dataverse.js";
 import { createServerApp, MCP_PATH } from "./app.js";
 import { AuditLog, JsonLinesAuditLogger } from "./audit.js";
@@ -25,7 +26,7 @@ function fail(problems: string[]): never {
   process.exit(1);
 }
 
-const dataverse = readDataverseSettings(process.env);
+const dataverse = readDataverseSettings(process.env, HTTP_PAGE_SIZE);
 const listen = readListenSettings(process.env);
 const problems = [
   ...dataverse.missing.map((name) => `${name} is not set`),
@@ -79,13 +80,14 @@ process.stdout.on("error", (error) => {
 });
 const audit = new AuditLog(logger, listen.settings.auditKey);
 
-const { entityPrefix, solutionName } = dataverse.settings;
+const { entityPrefix, solutionName, pageSize } = dataverse.settings;
 const app = createServerApp({
   verifier: new ConfigTokenVerifier(serverConfig.config),
   createServer: createServerFactory({
     client: createDataverseClient(dataverse.settings),
     entityPrefix,
     solutionName,
+    pageSize,
     version,
     audit,
   }),
