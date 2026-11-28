@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { HTTP_PAGE_SIZE } from "../config.js";
 import {
   createDataverseClient,
   createGraphClient,
@@ -31,7 +32,7 @@ function fail(problems: string[]): never {
   process.exit(1);
 }
 
-const dataverse = readDataverseSettings(process.env);
+const dataverse = readDataverseSettings(process.env, HTTP_PAGE_SIZE);
 const listen = readListenSettings(process.env);
 const problems = [
   ...dataverse.missing.map((name) => `${name} is not set`),
@@ -85,7 +86,7 @@ process.stdout.on("error", (error) => {
 });
 const audit = new AuditLog(logger, listen.settings.auditKey);
 
-const { entityPrefix, solutionName } = dataverse.settings;
+const { entityPrefix, solutionName, pageSize } = dataverse.settings;
 // Graph only when a role may download documents: an installation without
 // Graph permissions never asks Entra for a Graph token.
 const documents = downloadsDocuments(serverConfig.config.roles)
@@ -101,6 +102,8 @@ const app = createServerApp({
     client: createDataverseClient(dataverse.settings),
     entityPrefix,
     solutionName,
+    pageSize,
+    cursorKey: listen.settings.cursorKey,
     version,
     audit,
     ...(documents && { documents }),

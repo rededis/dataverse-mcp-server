@@ -131,6 +131,7 @@ function createApp() {
       ),
     ),
     createServer: createServerFactory({
+      cursorKey: "cursor-key-for-tests-0123456789abcdef",
       client: fakeDataverse(),
       version: "0.0.0-test",
       audit,
@@ -270,6 +271,7 @@ describe("the auth gate on /mcp", () => {
         },
       },
       createServer: createServerFactory({
+        cursorKey: "cursor-key-for-tests-0123456789abcdef",
         client: fakeDataverse(),
         version: "0.0.0-test",
         audit,
@@ -290,6 +292,7 @@ describe("the auth gate on /mcp", () => {
     const quiet = createServerApp({
       verifier: new ConfigTokenVerifier(serverConfig([])),
       createServer: createServerFactory({
+        cursorKey: "cursor-key-for-tests-0123456789abcdef",
         client: fakeDataverse(),
         version: "0.0.0-test",
         audit,

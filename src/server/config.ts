@@ -283,7 +283,9 @@ export function readServerConfig(
   };
 }
 
-const MIN_AUDIT_KEY_LENGTH = 32;
+// Both HMAC keys: a short key could be found by trying keys against a
+// known value.
+const MIN_KEY_LENGTH = 32;
 
 export interface ListenSettings {
   host: string;
@@ -295,6 +297,12 @@ export interface ListenSettings {
    * it a fingerprint has no hash, only a length and flags (#78).
    */
   auditKey?: string;
+  /**
+   * DATAVERSE_CURSOR_KEY: the HMAC key that signs query_records' cursors
+   * (#193). Set by the operator, so cursors survive a restart and every
+   * instance that shares it takes them.
+   */
+  cursorKey: string;
 }
 
 /**
@@ -318,16 +326,23 @@ export function readListenSettings(
   }
   const port = readWholeNumber("PORT", env.PORT, { min: 1, max: 65_535 });
   if (!port.ok) problems.push(port.problem);
-  // A short key could be found by trying keys against a known value. The
-  // key is a secret: its length is reported, never the key.
+  // A key is a secret: its length is reported, never the key.
+  const tooShort = (name: string, key: string) =>
+    `${name} is ${key.length} characters long (expected at least ${MIN_KEY_LENGTH}, e.g. from \`openssl rand -hex 32\`)`;
   const auditKey = env.DATAVERSE_AUDIT_KEY || undefined;
-  if (auditKey !== undefined && auditKey.length < MIN_AUDIT_KEY_LENGTH) {
+  if (auditKey !== undefined && auditKey.length < MIN_KEY_LENGTH) {
+    problems.push(tooShort("DATAVERSE_AUDIT_KEY", auditKey));
+  }
+  const cursorKey = env.DATAVERSE_CURSOR_KEY || undefined;
+  if (cursorKey === undefined) {
     problems.push(
-      `DATAVERSE_AUDIT_KEY is ${auditKey.length} characters long (expected at least ${MIN_AUDIT_KEY_LENGTH}, e.g. from \`openssl rand -hex 32\`)`,
+      "DATAVERSE_CURSOR_KEY is not set (the key that signs query_records cursors, at least 32 characters, e.g. from `openssl rand -hex 32`)",
     );
+  } else if (cursorKey.length < MIN_KEY_LENGTH) {
+    problems.push(tooShort("DATAVERSE_CURSOR_KEY", cursorKey));
   }
 
-  if (problems.length > 0 || !port.ok || !configPath) {
+  if (problems.length > 0 || !port.ok || !configPath || !cursorKey) {
     return { ok: false, problems };
   }
   return {
@@ -337,6 +352,7 @@ export function readListenSettings(
       port: port.value ?? 3000,
       configPath,
       ...(auditKey && { auditKey }),
+      cursorKey,
     },
   };
 }

@@ -25,7 +25,7 @@ import {
   RefusedError,
 } from "../errors.js";
 import { GraphError } from "../graph.js";
-import type { RequestObserver } from "../http.js";
+import type { Listing, RequestObserver } from "../http.js";
 import { DocumentError } from "../tools/shared/documents.js";
 import { bareOperationName } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME, GUID, LOGICAL_NAME } from "../tools/shared/paths.js";
@@ -292,7 +292,19 @@ export function resultFields(
 ): Record<string, unknown> {
   switch (tool) {
     case "query_records":
-      return { records: metrics.records, more: metrics.more };
+      // The listing, never the cursor: it holds `$filter` literals and
+      // record ids. pageSize is absent for a call with top, which sends none.
+      return {
+        records: metrics.records,
+        more: metrics.more,
+        ...(metrics.listing && {
+          ...(metrics.listing.pageSize !== undefined && {
+            pageSize: metrics.listing.pageSize,
+          }),
+          chain: metrics.listing.chain,
+          page: metrics.listing.page,
+        }),
+      };
     case "get_record":
       return { records: 1 };
     case "update_record":
@@ -340,6 +352,7 @@ export class CallMetrics {
   private wasHeldBack = false;
   records?: number;
   more = false;
+  listing?: Listing;
 
   private common: RequestObserver = {
     sent: () => {
@@ -358,9 +371,10 @@ export class CallMetrics {
 
   readonly data: RequestObserver = {
     ...this.common,
-    answered: ({ records, more }) => {
+    answered: ({ records, more, listing }) => {
       if (records !== undefined) this.records = records;
       if (more) this.more = true;
+      if (listing) this.listing = listing;
     },
   };
 

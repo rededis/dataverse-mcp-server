@@ -7,12 +7,14 @@ import {
   RefusedError,
 } from "./errors.js";
 import { FetchExecutor, type RequestExecutor } from "./executor.js";
-import type { RequestObserver } from "./http.js";
+import type { Listing, RequestObserver } from "./http.js";
 
 export interface DataverseRequestOptions {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Reported to the observer with the response, for the audit log. */
+  listing?: Listing;
 }
 
 export interface DataverseClientOptions {
@@ -39,7 +41,7 @@ const UNSAFE_PATH = /(^|\/)\.{1,2}(\/|$)|%2e|\\|#|[\x00-\x1f\x7f]/i;
  * this catches the tool that forgot. Absolute URLs are Dataverse's own
  * (`@odata.nextLink`) and pass.
  */
-function assertPathStaysPut(path: string): void {
+export function assertPathStaysPut(path: string): void {
   // split always returns at least one element; the default never applies.
   const [beforeQuery = ""] = path.split("?", 1);
   if (UNSAFE_PATH.test(beforeQuery)) {
@@ -74,6 +76,8 @@ function assertNoIdentityHeaders(headers: Record<string, string>): void {
 
 export class DataverseClient {
   private baseUrl: string;
+  /** baseUrl parsed, on first use by pathOf. */
+  private base?: URL;
   private executor: RequestExecutor;
   private caller?: OnBehalfOf;
   private observer?: RequestObserver;
@@ -116,6 +120,34 @@ export class DataverseClient {
       executor: this.executor,
       observer,
     });
+  }
+
+  /**
+   * A URL of this client's own environment as a path to pass back to
+   * request(), such as an `@odata.nextLink`; undefined for any other URL.
+   */
+  pathOf(url: string): string | undefined {
+    // The origin is compared parsed, so that the letter case of the host or
+    // an explicit default port in the configured URL does not matter, and
+    // the base path without regard to case (an on-premises org name). The
+    // rest is cut from the string as it came: parsing would re-encode the
+    // query, and Dataverse wants its next link back unchanged.
+    const [, origin, rest = ""] =
+      /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)(.*)$/is.exec(url) ?? [];
+    if (origin === undefined) return undefined;
+    this.base ??= new URL(this.baseUrl);
+    let sameOrigin: boolean;
+    try {
+      sameOrigin = new URL(origin).origin === this.base.origin;
+    } catch {
+      return undefined;
+    }
+    const basePath = `${this.base.pathname}/`;
+    const head = rest.slice(0, basePath.length);
+    if (!sameOrigin || head.toLowerCase() !== basePath.toLowerCase()) {
+      return undefined;
+    }
+    return rest.slice(basePath.length - 1);
   }
 
   async request(
@@ -188,13 +220,17 @@ export class DataverseClient {
       this.observer.answered({
         records: Array.isArray(page?.value) ? page.value.length : undefined,
         more: typeof page?.["@odata.nextLink"] === "string",
+        ...(options.listing && { listing: options.listing }),
       });
     }
     return parsed;
   }
 
-  async get(path: string): Promise<unknown> {
-    return this.request(path);
+  async get(
+    path: string,
+    options: Pick<DataverseRequestOptions, "headers" | "listing"> = {},
+  ): Promise<unknown> {
+    return this.request(path, options);
   }
 
   async post(path: string, body: unknown): Promise<unknown> {

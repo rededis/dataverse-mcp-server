@@ -3,6 +3,7 @@ import type { DataverseAuth } from "../../src/auth.js";
 import { DataverseClient } from "../../src/client.js";
 import { type RefusalCheck, RefusedError } from "../../src/errors.js";
 import { assertAllowed } from "../../src/tools/permissions.js";
+import { readCursor } from "../../src/tools/shared/cursor.js";
 import {
   bareOperationName,
   buildFunctionCall,
@@ -75,6 +76,13 @@ describe("refusals name their check", () => {
     [
       "picklist-location",
       () => validatePicklistLocation({ entity_logical_name: "account" }),
+      undefined,
+    ],
+    // No value: the cursor holds filter literals and record ids, and is not
+    // even fingerprinted.
+    [
+      "cursor",
+      () => readCursor("e30", "accounts", 5000, "k".repeat(32)),
       undefined,
     ],
   ])("%s", (check, run, value) => {

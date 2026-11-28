@@ -184,9 +184,45 @@ here: `entity-set-name`, `record-id`, `logical-name` (rule 1),
 `operation-name` (rule 3), `binding` and `parameter-name` (an operation's
 arguments), `picklist-location` (a choice list named two ways), `allowlist`
 (rule 6), `body` (rule 5), `unknown-entity-set` (rule 4), `path` and
-`identity-headers` (rule 2). The audit log adds one of its own,
-`tool-not-in-role`, which no tool throws.
+`identity-headers` (rule 2), and `cursor` (below). The audit log adds one
+of its own, `tool-not-in-role`, which no tool throws.
 
+- _Added 2026-11-28 with #193._ `query_records` continues a listing from a
+  cursor, which carries Dataverse's `@odata.nextLink` without the base URL.
+  A next link taken back as a URL would let the argument choose the host the
+  token goes to: the client sends any absolute URL as it is (rule 2). So the
+  server issues no cursor for a next link outside its own environment, and
+  refuses a cursor (`cursor`) whose path does not start with
+  `/<entity_set>?` for the call's own, already checked, `entity_set`, before
+  any request; the path then also passes rule 2's check and the entity set
+  rule 4's. The environment is compared parsed (scheme, host in any letter
+  case, port), the rest of the link as a string, so the link reaches
+  Dataverse unchanged.
+
+  **The cursor is signed** with an HMAC-SHA256 under the server's key, and
+  one the server did not issue, or changed in any way, is refused
+  (`cursor`) before any request. The issue first left it unsigned and
+  checked its fields as a fresh call's, but the query after `?` cannot be
+  checked that way: an edited cursor carried `fetchXml`, which no fresh
+  call can send, to `sharepointdocuments` past the checks of
+  `list_record_documents` (#200), with only `data-read`. An allowlist of
+  query options would have to follow every option Dataverse adds and every
+  table another tool guards; the signature asks one question, whether this
+  server issued the cursor. The field checks stay behind it.
+
+  The key is `DATAVERSE_CURSOR_KEY` on the server, required and at least 32
+  characters, so cursors survive a restart and every instance that shares
+  the key takes them. The stdio package makes a random key per process: one
+  process serves one client, and its cursors end with it.
+
+  The cursor's format (base64url of JSON `{path, pageSize, chain, page}`, a
+  dot, the base64url signature; unknown fields refused) is a contract with
+  the agent that holds it between calls, within ADR-0001 §14's 0.x terms.
+  A change of fields or of the key turns cursors already issued into
+  `cursor` refusals, and so does lowering `DATAVERSE_MAX_PAGE_SIZE` below
+  their page size; the agent then starts the listing again. The signature
+  does not hide the cursor: it is base64url, not encryption, and the agent
+  wrote the query in it.
 - Messages to the agent are unchanged. A value refused for its shape is kept
   on the error (`value`) only so the log can fingerprint it; it is never
   logged as it is.

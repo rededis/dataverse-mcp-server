@@ -506,11 +506,11 @@ line is built:
   `actAs`, `requestId`, `tool`, the names the call used (`entitySet`,
   `columns`, `top`, `id`, `operation`, `fields`, `params`, `entity`,
   `attribute`, `optionSet`), `outcome`, the result (`records`, `more`,
-  `createdId`) and what it cost (`dataverseRequests`, `throttled`,
-  `heldBack`, `retries`). `outcome` is `ok`; `refused` with `check` (the
-  names are ADR-0002's) and `got` (a fingerprint); `dataverse-error` with
-  `error: {class, status, code, reason}`, each only when known; or `error`
-  with `error: {class}`. Other lines have `event`: `auth-refused` (with
+  `createdId`; `pageSize`, `chain` and `page` since #193, below) and what
+  it cost (`dataverseRequests`, `throttled`, `heldBack`, `retries`).
+  `outcome` is `ok`; `refused` with `check` (the names are ADR-0002's) and
+  `got` (a fingerprint); `dataverse-error` with `error: {class, status,
+  code, reason}`, each only when known; or `error` with `error: {class}`. Other lines have `event`: `auth-refused` (with
   `reason`, and `token` for an expired one) or `origin-refused`.
 - `records` is how many records a call returned. A tool whose result is a
   list of its own counts that list: the options of `get_picklist_options`,
@@ -526,6 +526,9 @@ line is built:
 - `DATAVERSE_AUDIT_KEY` is optional; set, it must be at least 32 characters,
   or the server does not start. A short key could be found by trying keys
   against a known value. Changing the key ends matching against older lines.
+  `DATAVERSE_CURSOR_KEY`, the key of `query_records`' cursors (#193,
+  ADR-0002), is required, with the same minimum; it is a key of its own, so
+  that changing one does not change the other's.
 - _Extended on 2026-11-28 (#94)._ `download_record_document`'s `path` names
   people and their documents, so it is logged as a fingerprint only, like a
   refused value. A successful call logs the file's `size`. The
@@ -543,6 +546,20 @@ line is built:
   and only then exits. If stdout's reader goes away, the server keeps
   serving and says once on stderr that audit lines are being lost: losing
   the log is not made into losing the service.
+
+_Added 2026-11-28 (#193)._ `query_records` returns its result a page at a
+time, and its line gains `pageSize` (the `odata.maxpagesize` the call sent;
+absent for a call with `top`, which sends none), `chain` (16 hex digits,
+random, the same on every page of one listing) and `page` (1, 2, …).
+`records` and `more` stay per call: one call is one Dataverse request for
+rows. The cursor that continues a listing is never logged, nor any part of
+it: it holds the query's `$filter` literals and the record ids of the paging
+cookie. `chain` and `page` travel in that cursor, which the server signs
+(ADR-0002), so an agent cannot forge them without the key: the lines of one
+listing are the lines with its `chain`. The tool hands them to the request for rows, and the client
+reports them to the call's observer with that request's `records` and
+`more`: the channel those already took, so the tools still know nothing
+of the audit log.
 
 ### 13. Two independent release lines
 

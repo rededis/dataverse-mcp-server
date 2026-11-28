@@ -1,6 +1,8 @@
 import { DataverseAuth } from "./auth.js";
 import { DataverseClient } from "./client.js";
 import {
+  type PageSizeSettings,
+  readPageSizeSettings,
   readRequestTimeoutMs,
   readServiceProtectionSettings,
 } from "./config.js";
@@ -32,14 +34,17 @@ export interface DataverseSettings {
   allowDelete: boolean;
   requestTimeoutMs?: number;
   serviceProtection: ServiceProtectionSettings;
+  pageSize: PageSizeSettings;
 }
 
 /**
  * The DATAVERSE_* settings from an environment. `settings` is present only
- * when nothing is missing or invalid.
+ * when nothing is missing or invalid. The page sizes are the one setting
+ * whose defaults differ per entry point, so each passes its own.
  */
 export function readDataverseSettings(
   env: Record<string, string | undefined>,
+  pageSizeDefaults: PageSizeSettings,
 ): {
   settings?: DataverseSettings;
   missing: string[];
@@ -52,6 +57,8 @@ export function readDataverseSettings(
   if (!requestTimeout.ok) invalid.push(requestTimeout.problem);
   const serviceProtection = readServiceProtectionSettings(env);
   invalid.push(...serviceProtection.problems);
+  const pageSize = readPageSizeSettings(env, pageSizeDefaults);
+  invalid.push(...pageSize.problems);
 
   if (!requestTimeout.ok || missing.length > 0 || invalid.length > 0) {
     return { missing, invalid };
@@ -70,6 +77,7 @@ export function readDataverseSettings(
       allowDelete: env.DATAVERSE_ALLOW_DELETE === "true",
       requestTimeoutMs: requestTimeout.value,
       serviceProtection: serviceProtection.settings,
+      pageSize: pageSize.settings,
     },
   };
 }

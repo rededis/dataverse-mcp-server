@@ -62,7 +62,12 @@ describe("shutDown", () => {
       verifier: new ConfigTokenVerifier(
         serverConfig([{ name: "alice", sha256: sha256("alice-token") }]),
       ),
-      createServer: createServerFactory({ client, version: "0", audit }),
+      createServer: createServerFactory({
+        cursorKey: "cursor-key-for-tests-0123456789abcdef",
+        client,
+        version: "0",
+        audit,
+      }),
       audit,
     });
     const listener = await listen(app, { host: "127.0.0.1", port: 0 });
@@ -172,6 +177,7 @@ describe("the server process", () => {
           DATAVERSE_CLIENT_SECRET: "s",
           DATAVERSE_RESOURCE_URL: "https://org.invalid",
           DATAVERSE_SERVER_CONFIG: configPath,
+          DATAVERSE_CURSOR_KEY: "cursor-key-for-tests-0123456789abcdef",
           PORT: String(port),
         },
         stdio: ["ignore", "pipe", "pipe"],

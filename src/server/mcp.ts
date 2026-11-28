@@ -5,6 +5,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../client.js";
+import { HTTP_PAGE_SIZE } from "../config.js";
 import type { GraphClient } from "../graph.js";
 import {
   SERVER_TOOL_GROUPS,
@@ -30,11 +31,13 @@ import {
 import { callerOf } from "./tokens.js";
 
 export interface ServerFactoryDeps
-  extends Pick<ToolDeps, "entityPrefix" | "solutionName"> {
+  extends Pick<ToolDeps, "entityPrefix" | "solutionName" | "pageSize"> {
   /** The application user's client, shared by every request. */
   client: DataverseClient;
   version: string;
   audit: AuditLog;
+  /** DATAVERSE_CURSOR_KEY. */
+  cursorKey: string;
   /** Graph and the size limit, when a role has the documents-download group. */
   documents?: { graph: GraphClient; maxBytes: number };
 }
@@ -67,6 +70,7 @@ type ToolHandler = (
 export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
   const { client, version, entityPrefix, solutionName, audit, documents } =
     deps;
+  const pageSize = deps.pageSize ?? HTTP_PAGE_SIZE;
   // The entity sets found so far, shared by every request's catalog.
   const knownEntitySets = new Set<string>();
   const groups = Object.keys(SERVER_TOOL_GROUPS) as ServerToolGroup[];
@@ -85,6 +89,8 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
         : observed,
       entityPrefix,
       solutionName,
+      pageSize,
+      cursorKey: deps.cursorKey,
       permissions: caller.role.permissions,
       // Looked up as the application user: whether a table exists is not a
       // question of the caller's privileges. The lookup is the call's own

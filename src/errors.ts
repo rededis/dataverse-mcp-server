@@ -190,7 +190,8 @@ export type RefusalCheck =
   | "path"
   | "identity-headers"
   | "document-path"
-  | "document-size";
+  | "document-size"
+  | "cursor";
 
 /**
  * A call refused by a check of this server, before or instead of reaching
