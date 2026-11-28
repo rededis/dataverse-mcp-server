@@ -91,7 +91,12 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
         knownEntitySets,
       ),
       ...(documents && {
-        documents: { ...documents, delivery: linkDelivery },
+        documents: {
+          ...documents,
+          delivery: linkDelivery,
+          // Only refuses (LocateDeps), so it is the call's own lookup.
+          lookupClient: client.observed(metrics.lookups),
+        },
       }),
     };
     const who = {
@@ -195,6 +200,7 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
           const { result, size } = await readDocumentResource(
             {
               client: toolDeps.client,
+              lookupClient: client.observed(metrics.lookups),
               entitySets: toolDeps.entitySets,
               graph: readDeps.graph,
               maxBytes: readDeps.maxBytes,
@@ -215,16 +221,17 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       });
     }
 
-    // A read of a document from a role without the group: no resource is
-    // registered, and the SDK refuses it before any handler runs.
-    if (facts.read && !readDeps) {
+    // A read of a document the handler never sees, so the line is written
+    // here: from a role without the group, where no resource is registered,
+    // or with a URI the template does not match. The SDK refuses both.
+    if (facts.read && (!readDeps || !facts.read.matched)) {
       audit.write({
         durationMs: 0,
         rpcId: facts.read.rpcId,
         ...who,
         resource: "record-document",
         outcome: "refused",
-        check: "resource-not-in-role",
+        check: readDeps ? "resource-not-found" : "resource-not-in-role",
       });
     }
 

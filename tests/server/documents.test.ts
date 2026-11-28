@@ -183,11 +183,13 @@ describe("download_record_document on the server", () => {
     const client = await connect("dave-token");
     await client.readResource({ uri: documentUri(ARGS) });
     await client.close();
-    expect(dataverse.filter((r) => r.step !== "metadata")).toEqual(
-      ["record", "locations", "library", "site", "children"].map((step) =>
+    expect(dataverse.filter((r) => r.step !== "metadata")).toEqual([
+      ...["record", "locations", "library", "site"].map((step) =>
         expect.objectContaining({ step, as: DAVE }),
       ),
-    );
+      // Only refuses, so it is read as the application user.
+      { step: "children", path: expect.any(String) },
+    ]);
   });
 
   it("refuses a URI whose path leaves the folder, before any request", async () => {
@@ -220,6 +222,22 @@ describe("download_record_document on the server", () => {
     const logged = JSON.stringify(lines) + errors.map((e) => e.message).join();
     expect(logged).not.toContain(FILE_NAME);
     expect(logged).not.toContain("Contracts");
+  });
+
+  it("logs a read whose URI the template does not match", async () => {
+    const client = await connect("dora-token");
+    await expect(
+      client.readResource({
+        uri: "dataverse-document:///accounts/x/a/b/c",
+      }),
+    ).rejects.toThrow();
+    await client.close();
+    expect(dataverse).toEqual([]);
+    expect(lines.find((l) => l.resource === "record-document")).toMatchObject({
+      token: "dora",
+      outcome: "refused",
+      check: "resource-not-found",
+    });
   });
 
   it("gives a role without the group neither the tool nor the file", async () => {

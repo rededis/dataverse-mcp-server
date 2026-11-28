@@ -10,11 +10,10 @@ import {
   createGraphClient,
   readDataverseSettings,
 } from "./dataverse.js";
-import { saveToDisk } from "./document-files.js";
+import { readDocumentDownloadSettings, saveToDisk } from "./document-files.js";
 import { registerSetupTool } from "./setup.js";
 import { registerAllTools } from "./tools/all.js";
 import { stdioPermissions } from "./tools/permissions.js";
-import { DEFAULT_DOCUMENT_MAX_BYTES } from "./tools/shared/documents.js";
 
 const projectRoot = resolve(__dirname, "..");
 const cwdEnvPath = resolve(process.cwd(), ".env");
@@ -32,7 +31,11 @@ if (existsSync(cwdEnvPath)) {
   );
 }
 
-const { settings, missing, invalid } = readDataverseSettings(process.env);
+const dataverse = readDataverseSettings(process.env);
+const documents = readDocumentDownloadSettings(process.env);
+const { missing } = dataverse;
+const invalid = [...dataverse.invalid, ...documents.problems];
+const settings = invalid.length === 0 ? dataverse.settings : undefined;
 
 // Read version from package.json so it stays in sync with the npm release —
 // avoids reporting a stale MCP server version on every bump.
@@ -61,10 +64,8 @@ function chooseTools(): (server: McpServer) => void {
 
   const client = createDataverseClient(settings);
   const { entityPrefix, solutionName, allowDelete } = settings;
-  const graph = settings.documentsDownload
-    ? createGraphClient(settings)
-    : undefined;
-  const maxBytes = settings.documentMaxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES;
+  const graph = documents.enabled ? createGraphClient(settings) : undefined;
+  const { maxBytes } = documents;
 
   return (server) =>
     registerAllTools(server, {

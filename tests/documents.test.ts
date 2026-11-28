@@ -254,13 +254,73 @@ describe("findRecordDocument", () => {
   // A folder structure based on Account or Contact puts the folders of
   // related records inside their account's or contact's.
   it("refuses a path into the folder of another record, before Graph", async () => {
-    const { find, graphRequests } = setup({
+    const { find, dataverse, graphRequests } = setup({
       children: { value: [{ relativeurl: "contracts 2026" }] },
     });
     await expect(find()).rejects.toMatchObject({
       reason: "other-record-folder",
     });
     expect(graphRequests).toEqual([]);
+    // Active or not: a deactivated location's folder is still there.
+    const children = dataverse.find((r) => r.step === "children");
+    expect(decodeURIComponent(children?.path ?? "")).not.toContain("statecode");
+  });
+
+  // Read as the caller, a location the caller may not see would let the
+  // path through.
+  it("looks for other records' folders as the application user", async () => {
+    const caller: { step: string; path: string }[] = [];
+    const app: { step: string; path: string }[] = [];
+    const deps = {
+      client: fakeDataverse({}, caller),
+      lookupClient: fakeDataverse(
+        { children: { value: [{ relativeurl: SUBFOLDER }] } },
+        app,
+      ),
+      graph: fakeGraph(),
+      maxBytes: MAX,
+    };
+    await expect(
+      findRecordDocument(deps, {
+        entity_set: "accounts",
+        id: RECORD,
+        path: PATH,
+      }),
+    ).rejects.toMatchObject({ reason: "other-record-folder" });
+    expect(caller.map((r) => r.step)).not.toContain("children");
+    expect(app.map((r) => r.step)).toEqual(["children"]);
+  });
+
+  it("finds the library on a later page of the site's drives", async () => {
+    const drives = `https://graph.microsoft.com/v1.0/sites/${encodeURIComponent("contoso.sharepoint.com,aaaa,bbbb")}/drives?$select=id,webUrl`;
+    const page2 =
+      "https://graph.microsoft.com/v1.0/sites/x/drives?$skiptoken=2";
+    const { find } = setup(
+      {},
+      {
+        [drives]: () =>
+          Response.json({
+            value: [
+              {
+                id: "b!drive-docs",
+                webUrl:
+                  "https://contoso.sharepoint.com/sites/crm/Shared%20Documents",
+              },
+            ],
+            "@odata.nextLink": page2,
+          }),
+        [page2]: () =>
+          Response.json({
+            value: [
+              {
+                id: DRIVE,
+                webUrl: "https://contoso.sharepoint.com/sites/crm/account",
+              },
+            ],
+          }),
+      },
+    );
+    await expect(find()).resolves.toMatchObject({ driveId: DRIVE });
   });
 
   it("does not look for other records' folders for a file at the top", async () => {

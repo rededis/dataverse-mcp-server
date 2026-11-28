@@ -13,9 +13,35 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { readWholeNumber } from "./config.js";
 import type { GraphClient } from "./graph.js";
 import type { DocumentDelivery } from "./tools/documents-download.js";
-import { readDocument } from "./tools/shared/documents.js";
+import {
+  DEFAULT_DOCUMENT_MAX_BYTES,
+  MAX_DOCUMENT_MAX_BYTES,
+  readDocument,
+} from "./tools/shared/documents.js";
+
+/**
+ * DATAVERSE_DOCUMENTS_DOWNLOAD and DATAVERSE_DOCUMENT_MAX_BYTES, which only
+ * the stdio package reads: the server takes its limit from its config file
+ * and does not look at them. A limit that is set and wrong is a problem, as
+ * readWholeNumber reports it.
+ */
+export function readDocumentDownloadSettings(
+  env: Record<string, string | undefined>,
+): { enabled: boolean; maxBytes: number; problems: string[] } {
+  const maxBytes = readWholeNumber(
+    "DATAVERSE_DOCUMENT_MAX_BYTES",
+    env.DATAVERSE_DOCUMENT_MAX_BYTES,
+    { min: 1, max: MAX_DOCUMENT_MAX_BYTES, unit: "bytes" },
+  );
+  return {
+    enabled: env.DATAVERSE_DOCUMENTS_DOWNLOAD === "true",
+    maxBytes: (maxBytes.ok && maxBytes.value) || DEFAULT_DOCUMENT_MAX_BYTES,
+    problems: maxBytes.ok ? [] : [maxBytes.problem],
+  };
+}
 
 /**
  * One fixed folder, with no setting to change it.
@@ -30,8 +56,9 @@ export function documentFolder(): string {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what this replaces.
 const UNSAFE_CHARACTERS = /[/\\:*?"<>|\x00-\x1f\x7f]/g;
 const RESERVED_ON_WINDOWS = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-// Well below the 255 bytes most file systems allow, leaving room for " (n)".
-const MAX_NAME_LENGTH = 200;
+// File systems count bytes, 255 on most; a Cyrillic or CJK letter takes 2 or
+// 3 in UTF-8. Well below that, leaving room for " (n)".
+const MAX_NAME_BYTES = 200;
 const MAX_TRIES = 1000;
 
 /**
@@ -45,12 +72,15 @@ export function safeFileName(name: string): string {
     .replace(/^[\s.]+|[\s.]+$/g, "");
   if (safe === "") safe = "document";
   if (RESERVED_ON_WINDOWS.test(safe)) safe = `_${safe}`;
-  const characters = [...safe];
-  if (characters.length > MAX_NAME_LENGTH) {
+  if (Buffer.byteLength(safe) > MAX_NAME_BYTES) {
     const ext = extname(safe);
-    const keep = ext.length < 20 ? ext : "";
-    safe =
-      characters.slice(0, MAX_NAME_LENGTH - [...keep].length).join("") + keep;
+    const keep = Buffer.byteLength(ext) < 20 ? ext : "";
+    const characters = [...safe.slice(0, safe.length - keep.length)];
+    // Whole characters only, so that no letter is cut in half.
+    while (Buffer.byteLength(characters.join("") + keep) > MAX_NAME_BYTES) {
+      characters.pop();
+    }
+    safe = characters.join("") + keep;
   }
   return safe;
 }

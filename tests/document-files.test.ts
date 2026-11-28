@@ -14,6 +14,7 @@ import type { ServerContext } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   documentFolder,
+  readDocumentDownloadSettings,
   safeFileName,
   saveToDisk,
 } from "../src/document-files.js";
@@ -89,10 +90,46 @@ describe("safeFileName", () => {
     expect(safeFileName(name)).toBe(safe);
   });
 
-  it("shortens a long name and keeps its extension", () => {
-    const safe = safeFileName(`${"я".repeat(300)}.docx`);
-    expect([...safe].length).toBe(200);
-    expect(safe.endsWith(".docx")).toBe(true);
+  // File systems count bytes: 150 Cyrillic letters are 300 of them.
+  it("shortens a long name by bytes, on whole letters, and keeps its extension", () => {
+    const safe = safeFileName(`${"я".repeat(150)}.docx`);
+    expect(Buffer.byteLength(safe)).toBeLessThanOrEqual(200);
+    expect(safe).toBe(`${"я".repeat(97)}.docx`);
+    expect(safeFileName(`${"a".repeat(300)}.pdf`)).toBe(
+      `${"a".repeat(196)}.pdf`,
+    );
+  });
+});
+
+describe("readDocumentDownloadSettings", () => {
+  it("is off with the default limit when nothing is set", () => {
+    expect(readDocumentDownloadSettings({})).toEqual({
+      enabled: false,
+      maxBytes: 25 * 1024 * 1024,
+      problems: [],
+    });
+  });
+
+  it("reads both variables, and only 'true' turns it on", () => {
+    expect(
+      readDocumentDownloadSettings({
+        DATAVERSE_DOCUMENTS_DOWNLOAD: "true",
+        DATAVERSE_DOCUMENT_MAX_BYTES: "1048576",
+      }),
+    ).toEqual({ enabled: true, maxBytes: 1_048_576, problems: [] });
+    expect(
+      readDocumentDownloadSettings({ DATAVERSE_DOCUMENTS_DOWNLOAD: "1" })
+        .enabled,
+    ).toBe(false);
+  });
+
+  it.each(["0", "25MB", "2000000000"])("reports a limit of %j", (value) => {
+    expect(
+      readDocumentDownloadSettings({ DATAVERSE_DOCUMENT_MAX_BYTES: value })
+        .problems,
+    ).toEqual([
+      expect.stringContaining(`DATAVERSE_DOCUMENT_MAX_BYTES=${value}`),
+    ]);
   });
 });
 
@@ -131,6 +168,14 @@ describe("saveToDisk", () => {
     chmodSync(folder, 0o755);
     await save();
     expect(statSync(folder).mode & 0o777).toBe(0o700);
+  });
+
+  it("leaves no partial file when the file arrives short", async () => {
+    const graph = fakeGraph({
+      [STORAGE_URL]: () => new Response(CONTENT.slice(0, 100)),
+    });
+    await expect(save(graph)).rejects.toMatchObject({ reason: "truncated" });
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("leaves no partial file when the download fails", async () => {

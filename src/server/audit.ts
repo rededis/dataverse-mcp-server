@@ -387,8 +387,11 @@ type Id = string | number | Fingerprint;
 export interface RequestFacts {
   requestId?: Id;
   call?: { rpcId: Id; tool: string };
-  /** A `resources/read` of a record document. */
-  read?: { rpcId: Id };
+  /**
+   * A `resources/read` with a record document's scheme, and whether its URI
+   * matches the template, so that a read no handler sees is logged too.
+   */
+  read?: { rpcId: Id; matched: boolean };
 }
 
 const FACTS = "dataverse-mcp-server/request";

@@ -12,6 +12,7 @@ import {
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
 import { type AuditLog, type RequestFacts, withRequestFacts } from "./audit.js";
+import { DOCUMENT_URI_SCHEME, isDocumentUri } from "./documents.js";
 import type { TokenVerifier } from "./tokens.js";
 
 export interface ServerAppOptions {
@@ -205,8 +206,11 @@ async function readCall(
     isJSONRPCRequest(parsedBody) &&
     parsedBody.method === "resources/read" &&
     typeof parsedBody.params?.uri === "string" &&
-    parsedBody.params.uri.startsWith("dataverse-document:")
-      ? { rpcId: audit.id(parsedBody.id) }
+    parsedBody.params.uri.startsWith(DOCUMENT_URI_SCHEME)
+      ? {
+          rpcId: audit.id(parsedBody.id),
+          matched: isDocumentUri(parsedBody.params.uri),
+        }
       : undefined;
   return {
     forward: request,

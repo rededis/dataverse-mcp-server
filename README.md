@@ -167,7 +167,7 @@ DATAVERSE_DOCUMENTS_DOWNLOAD=true         # optional, register download_record_d
 DATAVERSE_DOCUMENT_MAX_BYTES=26214400     # optional, largest file download_record_document gets, in bytes (default 26214400 = 25 MiB, max 1 GiB)
 ```
 
-The Graph requests of `download_record_document` use `DATAVERSE_REQUEST_TIMEOUT_MS`, `DATAVERSE_MAX_ATTEMPTS` and `DATAVERSE_MAX_RETRY_WAIT_MS` too; a file's download may take up to 2 minutes.
+The Graph requests of `download_record_document` use `DATAVERSE_REQUEST_TIMEOUT_MS`, `DATAVERSE_MAX_ATTEMPTS` and `DATAVERSE_MAX_RETRY_WAIT_MS` too. A file's download has no limit on its total time; it fails when no data arrives for `DATAVERSE_REQUEST_TIMEOUT_MS`. Only the stdio package reads `DATAVERSE_DOCUMENTS_DOWNLOAD` and `DATAVERSE_DOCUMENT_MAX_BYTES`; the HTTP server takes its limit from its config file.
 
 `DATAVERSE_REQUEST_TIMEOUT_MS` bounds how long a tool call waits for Dataverse. Dataverse itself cancels any operation after 2 minutes, hence the maximum. Schema changes such as `create_entity` with many columns can take longer than the 30-second default. When that happens the tool reports a timeout, but Dataverse still finishes the change, so check before retrying, or raise the value.
 
@@ -226,7 +226,7 @@ Dataverse keeps the documents of a record in SharePoint, and knows only where th
 
 What is checked:
 
-- The record is read first, as the caller (with `actAs`, as that Dataverse user), and so are its document locations. A caller who cannot read the record gets an error and no file. **SharePoint's own permissions are not applied**: the file is read with the app registration's Graph permission, so anyone who may read the record may read its files.
+- The record is read first, as the caller (with `actAs`, as that Dataverse user), and so are its document locations. A caller who cannot read the record gets an error and no file. **SharePoint's own permissions are not applied**: the file is read with the app registration's Graph permission, so anyone who may read the record may read its files. The folder is the one the record's document location names, and in many orgs ordinary users may create and change document locations (Basic User often has Create and Write on them). Such a user can point a location of a record they may read at another folder of the same library, and then read its files. Check who holds those privileges before you grant the group to a token that acts on behalf of users.
 - A table without document management, a record with no folder or with more than one, and a location that is not a folder in a document library of a SharePoint site are errors that name the case. A record whose folder sits inside another record's, as with a folder structure based on Account or Contact, is such a location and is not supported.
 - A path into the folder of another record nested in this one's (an opportunity's folder inside its account's) is refused: reading the account says nothing of access to the opportunity.
 - A path with `..`, `.`, an empty segment, a backslash, a colon, a control character or an encoded separator is refused before any request, and an item Graph places outside the record's folder is never returned.

@@ -211,6 +211,11 @@ export function fakeGraph(
   };
   return new GraphClient(
     { getToken: async () => "graph-token" },
-    { fetch: fetch as typeof globalThis.fetch, maxRetryWaitMs: 0 },
+    {
+      fetch: fetch as typeof globalThis.fetch,
+      // Waits are allowed up to the default and taken at once.
+      maxRetryWaitMs: 15_000,
+      sleep: async () => {},
+    },
   );
 }

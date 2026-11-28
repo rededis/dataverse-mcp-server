@@ -9,6 +9,7 @@ import {
   type ReadResourceResult,
   ResourceTemplate,
   type ServerContext,
+  UriTemplate,
 } from "@modelcontextprotocol/server";
 import { RefusedError } from "../errors.js";
 import type { DocumentDelivery } from "../tools/documents-download.js";
@@ -23,11 +24,23 @@ import {
  * One URI per record and path. The path is one segment, encoded with
  * encodeURIComponent, so its `/` cannot be taken for the template's.
  */
-const DOCUMENT_URI_TEMPLATE = "dataverse-document:///{entity_set}/{id}/{path}";
+export const DOCUMENT_URI_SCHEME = "dataverse-document:";
+const DOCUMENT_URI_TEMPLATE = `${DOCUMENT_URI_SCHEME}///{entity_set}/{id}/{path}`;
+const TEMPLATE = new UriTemplate(DOCUMENT_URI_TEMPLATE);
+
+/** Whether the SDK would hand this URI to the document resource. */
+export function isDocumentUri(uri: string): boolean {
+  try {
+    return TEMPLATE.match(uri) !== null;
+  } catch {
+    // Too long for the SDK to match.
+    return false;
+  }
+}
 
 /** @internal Exported for its tests, which read the URI the tool links. */
 export function documentUri(request: DocumentRequest): string {
-  return `dataverse-document:///${encodeURIComponent(request.entity_set)}/${encodeURIComponent(request.id)}/${encodeURIComponent(request.path)}`;
+  return `${DOCUMENT_URI_SCHEME}///${encodeURIComponent(request.entity_set)}/${encodeURIComponent(request.id)}/${encodeURIComponent(request.path)}`;
 }
 
 /** The tool's half: every check, then a link; no content is read here. */

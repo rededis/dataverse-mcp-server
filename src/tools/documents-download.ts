@@ -3,6 +3,7 @@ import type {
   ServerContext,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { DataverseClient } from "../client.js";
 import type { GraphClient } from "../graph.js";
 import {
   type DocumentRequest,
@@ -28,6 +29,8 @@ export interface DocumentDelivery {
 
 export interface DocumentsDeps {
   graph: GraphClient;
+  /** See LocateDeps: the server passes the application user's client. */
+  lookupClient?: DataverseClient;
   /** Files above this size are refused before their content is read. */
   maxBytes: number;
   delivery: DocumentDelivery;
@@ -53,7 +56,7 @@ export function registerDocumentsDownloadTools(
   // Only when the entry point enabled it: it needs Graph permissions that an
   // installation may not have (DATAVERSE_DOCUMENTS_DOWNLOAD, a role's group).
   if (!documents) return;
-  const { graph, maxBytes, delivery } = documents;
+  const { graph, maxBytes, delivery, lookupClient } = documents;
 
   server.registerTool(
     "download_record_document",
@@ -63,7 +66,14 @@ export function registerDocumentsDownloadTools(
     },
     async (request, ctx) => {
       const document = await findRecordDocument(
-        { client, entitySets, graph, maxBytes, signal: ctx.mcpReq.signal },
+        {
+          client,
+          ...(lookupClient && { lookupClient }),
+          entitySets,
+          graph,
+          maxBytes,
+          signal: ctx.mcpReq.signal,
+        },
         request,
       );
       return delivery.deliver(document, request, ctx);

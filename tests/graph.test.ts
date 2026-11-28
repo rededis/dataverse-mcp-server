@@ -16,10 +16,13 @@ const ITEM_CONTENT = CONTENT_URL.replace(
 async function download(
   graph: GraphClient,
   maxBytes = 1024 * 1024,
+  signal?: AbortSignal,
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   await graph.download(ITEM_CONTENT, {
     maxBytes,
+    expectedBytes: CONTENT.byteLength,
+    ...(signal && { signal }),
     onChunk: (c) => {
       chunks.push(c);
     },
@@ -33,7 +36,7 @@ describe("GraphClient", () => {
     const methods = Object.getOwnPropertyNames(GraphClient.prototype).filter(
       (name) => name !== "constructor",
     );
-    expect(methods.sort()).toEqual(["download", "get", "read", "send"]);
+    expect(methods.sort()).toEqual(["download", "get", "send", "step"]);
   });
 
   it("downloads binary content through the redirect, without sending the Graph token on", async () => {
@@ -92,6 +95,103 @@ describe("GraphClient", () => {
       CONTENT_URL,
       STORAGE_URL,
     ]);
+  });
+
+  it("waits out throttling by the storage host too, still without the token", async () => {
+    let answered = 0;
+    const requests: GraphRequest[] = [];
+    const graph = fakeGraph(
+      {
+        [STORAGE_URL]: () =>
+          answered++ === 0
+            ? new Response(null, {
+                status: 503,
+                headers: { "Retry-After": "0" },
+              })
+            : new Response(CONTENT),
+      },
+      requests,
+    );
+    expect(await download(graph)).toEqual(CONTENT);
+    expect(requests).toEqual([
+      { url: CONTENT_URL, method: "GET", authorization: "Bearer graph-token" },
+      { url: STORAGE_URL, method: "GET" },
+      { url: STORAGE_URL, method: "GET" },
+    ]);
+  });
+
+  it("fails a file that arrives shorter than Graph reported", async () => {
+    const graph = fakeGraph({
+      [STORAGE_URL]: () => new Response(CONTENT.slice(0, 100)),
+    });
+    const error = await download(graph).catch((e: unknown) => e);
+    expect(error).toMatchObject({ reason: "truncated" });
+    expect((error as Error).message).toContain(
+      `100 of ${CONTENT.byteLength} bytes`,
+    );
+  });
+
+  // No limit on the whole download, only on a pause.
+  it("fails a download that stops sending for the request timeout", async () => {
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(CONTENT.slice(0, 10));
+      },
+    });
+    const graph = new GraphClient(
+      { getToken: async () => "graph-token" },
+      {
+        timeoutMs: 50,
+        fetch: (async (input: string | URL | Request) =>
+          String(input) === CONTENT_URL
+            ? new Response(null, {
+                status: 302,
+                headers: { Location: STORAGE_URL },
+              })
+            : new Response(stalled)) as typeof fetch,
+      },
+    );
+    await expect(download(graph)).rejects.toMatchObject({ reason: "timeout" });
+  });
+
+  it("tells a cancel by the client from a timeout, during a throttling wait too", async () => {
+    const graph = new GraphClient(
+      { getToken: async () => "graph-token" },
+      {
+        maxRetryWaitMs: 60_000,
+        fetch: (async () =>
+          new Response(null, {
+            status: 429,
+            headers: { "Retry-After": "30" },
+          })) as typeof fetch,
+      },
+    );
+    const controller = new AbortController();
+    const pending = download(graph, 1024, controller.signal);
+    setTimeout(() => controller.abort(), 20);
+    await expect(pending).rejects.toMatchObject({ reason: "cancelled" });
+  });
+
+  it("reads Retry-After as an HTTP date too", async () => {
+    let answered = 0;
+    const graph = fakeGraph({
+      [CONTENT_URL]: () =>
+        answered++ === 0
+          ? new Response(null, {
+              status: 429,
+              headers: {
+                "Retry-After": new Date(Date.now() + 60_000).toUTCString(),
+              },
+            })
+          : new Response(null, {
+              status: 302,
+              headers: { Location: STORAGE_URL },
+            }),
+    });
+    // The fixture allows 15 s: a date a minute ahead is refused.
+    await expect(download(graph)).rejects.toMatchObject({
+      reason: "throttled",
+    });
   });
 
   it("gives up when Graph asks for a longer wait than allowed", async () => {

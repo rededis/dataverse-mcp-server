@@ -145,6 +145,17 @@ on `resources/read`, so only the server registers a resource, and the
 module that writes files is imported by `src/index.ts` alone. It comes after
 `documents-read`, last in `SERVER_TOOL_GROUPS`, for the same reason (§9).
 
+The tool and its two deliveries meet at one seam: the tool finds the file
+and runs every check, and a delivery the entry point passes in
+(`ToolDeps.documents`) decides what the result holds. The server's link is
+`dataverse-document:///{entity_set}/{id}/{path}`, with the path as one
+encoded segment. It names the record and the path, not a Graph item or an
+opaque token, so `resources/read` takes nothing from the link on trust: it
+reads the record as the caller and finds the file again, as the tool did. A
+client may send any URI, not only the ones this server handed out, and the
+read is safe all the same. Changing the form breaks links agents hold, so it
+is part of the contract like a tool's name.
+
 Solutions and dependency checks sit in `development` because they serve
 packaging customizations and preparing destructive schema changes. An agent
 working with data does not need them.

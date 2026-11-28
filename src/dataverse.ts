@@ -3,7 +3,6 @@ import { DataverseClient } from "./client.js";
 import {
   readRequestTimeoutMs,
   readServiceProtectionSettings,
-  readWholeNumber,
 } from "./config.js";
 import { FetchExecutor } from "./executor.js";
 import { GRAPH_RESOURCE, GraphClient } from "./graph.js";
@@ -11,7 +10,6 @@ import {
   type ServiceProtectionSettings,
   withServiceProtection,
 } from "./service-protection.js";
-import { MAX_DOCUMENT_MAX_BYTES } from "./tools/shared/documents.js";
 
 // Shared by both entry points: the stdio package and the HTTP server read the
 // same DATAVERSE_* variables and build the same client. What each does with
@@ -34,10 +32,6 @@ export interface DataverseSettings {
   allowDelete: boolean;
   requestTimeoutMs?: number;
   serviceProtection: ServiceProtectionSettings;
-  /** stdio: DATAVERSE_DOCUMENTS_DOWNLOAD registers download_record_document. */
-  documentsDownload: boolean;
-  /** stdio: DATAVERSE_DOCUMENT_MAX_BYTES; the server reads its config file. */
-  documentMaxBytes?: number;
 }
 
 /**
@@ -58,12 +52,6 @@ export function readDataverseSettings(
   if (!requestTimeout.ok) invalid.push(requestTimeout.problem);
   const serviceProtection = readServiceProtectionSettings(env);
   invalid.push(...serviceProtection.problems);
-  const documentMaxBytes = readWholeNumber(
-    "DATAVERSE_DOCUMENT_MAX_BYTES",
-    env.DATAVERSE_DOCUMENT_MAX_BYTES,
-    { min: 1, max: MAX_DOCUMENT_MAX_BYTES, unit: "bytes" },
-  );
-  if (!documentMaxBytes.ok) invalid.push(documentMaxBytes.problem);
 
   if (!requestTimeout.ok || missing.length > 0 || invalid.length > 0) {
     return { missing, invalid };
@@ -82,11 +70,6 @@ export function readDataverseSettings(
       allowDelete: env.DATAVERSE_ALLOW_DELETE === "true",
       requestTimeoutMs: requestTimeout.value,
       serviceProtection: serviceProtection.settings,
-      documentsDownload: env.DATAVERSE_DOCUMENTS_DOWNLOAD === "true",
-      ...(documentMaxBytes.ok &&
-        documentMaxBytes.value !== undefined && {
-          documentMaxBytes: documentMaxBytes.value,
-        }),
     },
   };
 }

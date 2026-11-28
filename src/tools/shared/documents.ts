@@ -116,6 +116,13 @@ export interface DocumentRequest {
 export interface LocateDeps {
   /** The caller's client: the record and its locations are read as the caller. */
   client: DataverseClient;
+  /**
+   * The application user's client, for the one lookup that only refuses:
+   * whether the path leads into another record's folder. Read as the
+   * caller, a location the caller may not see would let the path through.
+   * Defaults to `client`, which on stdio is the application user anyway.
+   */
+  lookupClient?: DataverseClient;
   entitySets?: EntitySetCatalog;
   graph: GraphClient;
   maxBytes: number;
@@ -272,7 +279,8 @@ async function assertNotOtherRecordFolder(
   segments: readonly string[],
 ): Promise<void> {
   if (segments.length < 2) return;
-  const filter = `${PARENT} eq ${folder.locationId} and statecode eq 0`;
+  // Inactive ones too: a deactivated location's folder is still there.
+  const filter = `${PARENT} eq ${folder.locationId}`;
   const children = (await client.get(
     `/sharepointdocumentlocations?$select=relativeurl&$filter=${encodeURIComponent(filter)}`,
   )) as { value?: { relativeurl?: string | null }[] };
@@ -348,12 +356,21 @@ async function locateDocument(
     throw new GraphError("status", `Microsoft Graph returned no site id`);
   }
 
-  const drives = (await graph.get(
-    `/sites/${encodeURIComponent(graphSite.id)}/drives?$select=id,webUrl`,
-    signal,
-  )) as { value?: { id?: string; webUrl?: string }[] };
+  // Every page: on a site with many libraries, the record's may be on a
+  // later one.
+  const drives: { id?: string; webUrl?: string }[] = [];
+  let next: string | undefined =
+    `/sites/${encodeURIComponent(graphSite.id)}/drives?$select=id,webUrl`;
+  while (next) {
+    const page = (await graph.get(next, signal)) as {
+      value?: { id?: string; webUrl?: string }[];
+      "@odata.nextLink"?: string;
+    };
+    drives.push(...(page.value ?? []));
+    next = page["@odata.nextLink"];
+  }
   const libraryPath = [...sitePath, ...rawSegments(folder.library)];
-  const matches = (drives.value ?? []).filter((d) => {
+  const matches = drives.filter((d) => {
     if (!d.id || !d.webUrl) return false;
     try {
       return samePath(decodedSegments(new URL(d.webUrl).pathname), libraryPath);
@@ -448,7 +465,11 @@ export async function findRecordDocument(
     request.entity_set,
     request.id,
   );
-  await assertNotOtherRecordFolder(deps.client, folder, segments);
+  await assertNotOtherRecordFolder(
+    deps.lookupClient ?? deps.client,
+    folder,
+    segments,
+  );
   return locateDocument(deps, folder, segments, request.path);
 }
 
@@ -484,6 +505,7 @@ export async function readDocument(
   };
   const total = await graph.download(contentPath(document), {
     maxBytes,
+    expectedBytes: document.size,
     signal: ctx.mcpReq.signal,
     onChunk: async (chunk) => {
       await onChunk(chunk);
