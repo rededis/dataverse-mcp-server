@@ -1235,12 +1235,25 @@ describe("get_attribute_metadata", () => {
   });
 
   // Dataverse answers a missing table and a missing column with the same 404
-  // and code; the table is looked up to say which is missing.
+  // and code, and only the message differs; the table is looked up to say
+  // which is missing.
+  const notFoundBody = (message: string) =>
+    notFound(JSON.stringify({ error: { code: "0x80060888", message } }));
+  const COLUMN_NOT_FOUND = notFoundBody(
+    "Navigation property Attributes With Id = LogicalName='nosuchcolumn' does not exist on Metadata Entity with ID = LogicalName='lead'",
+  );
+  const TABLE_NOT_FOUND = notFoundBody(
+    "Entity With Id = LogicalName='nosuchtable' does not exist.",
+  );
+  const TABLE_CHECK_NOT_FOUND = notFoundBody(
+    "EntityMetadata With Id = LogicalName='nosuchtable' does not exist.",
+  );
+
   it("names the column when the table exists and the column does not", async () => {
     const client = {
       get: vi
         .fn()
-        .mockRejectedValueOnce(notFound())
+        .mockRejectedValueOnce(COLUMN_NOT_FOUND)
         .mockResolvedValueOnce({ LogicalName: "lead" }),
     };
 
@@ -1253,7 +1266,12 @@ describe("get_attribute_metadata", () => {
   });
 
   it("names the table when the table does not exist", async () => {
-    const client = { get: vi.fn().mockRejectedValue(notFound()) };
+    const client = {
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(TABLE_NOT_FOUND)
+        .mockRejectedValueOnce(TABLE_CHECK_NOT_FOUND),
+    };
 
     await expect(read(client, "nosuchtable", "firstname")).rejects.toThrow(
       /^Entity not found: nosuchtable$/,
@@ -1267,7 +1285,7 @@ describe("get_attribute_metadata", () => {
     const client = {
       get: vi
         .fn()
-        .mockRejectedValueOnce(notFound())
+        .mockRejectedValueOnce(COLUMN_NOT_FOUND)
         .mockRejectedValueOnce(
           new DataverseApiError(
             503,

@@ -35,7 +35,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 - The `query_records` description says that a filter with too many conditions across relationships is an error, and to use `Microsoft.Dynamics.CRM.In(...)` for a long list of ids (#47).
 - The startup and shutdown messages are written to stderr; stdout carries only audit lines (#78).
 - `@modelcontextprotocol/server` 2.4 instead of 2.3 (#119).
-- **BREAKING:** `get_entity_schema` is renamed `get_entity_metadata` and works as before; its description points to `get_attribute_metadata` for the limits of one column. The descriptions of `list_entities`, `get_picklist_options`, `create_record` and `add_attribute`, and the hints after a `create_entity` timeout, use the new name (#199).
+- **BREAKING:** `get_entity_schema` is renamed `get_entity_metadata` and works as before; its description points to `get_attribute_metadata` for the limits of one column. The descriptions of `list_entities`, `get_picklist_options` and `create_record` use the new name (#199).
 
 ### Security
 

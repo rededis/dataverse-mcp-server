@@ -95,6 +95,12 @@ describe("callFields", () => {
       }),
     ).toEqual({ entity: "account", attribute: "industrycode" });
     expect(
+      callFields("get_attribute_metadata", {
+        entity_logical_name: "contact",
+        attribute_logical_name: "firstname",
+      }),
+    ).toEqual({ entity: "contact", attribute: "firstname" });
+    expect(
       callFields("get_picklist_options", { option_set_name: "x y" }),
     ).toEqual({});
     expect(
@@ -252,6 +258,14 @@ describe("resultFields", () => {
         none,
       ),
     ).toEqual({ records: 2 });
+    // One column's definition is not a list: no count.
+    expect(
+      resultFields(
+        "get_attribute_metadata",
+        text({ LogicalName: "firstname", MaxLength: 50 }),
+        none,
+      ),
+    ).toEqual({});
   });
 
   it("list_record_documents: the files listed, none for a record without a folder", () => {

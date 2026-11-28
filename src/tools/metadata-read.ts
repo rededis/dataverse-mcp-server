@@ -110,10 +110,12 @@ const GET_ATTRIBUTE_METADATA_INPUT = z.object({
  */
 async function entityExists(
   client: DataverseClient,
-  entityPath: string,
+  entityLogicalName: string,
 ): Promise<boolean> {
   try {
-    await client.get(`${entityPath}?$select=LogicalName`);
+    await client.get(
+      `/EntityDefinitions(LogicalName='${escapeODataString(entityLogicalName)}')?$select=LogicalName`,
+    );
     return true;
   } catch (err) {
     return !isNotFound(err);
@@ -439,7 +441,6 @@ export function registerMetadataReadTools(
     async ({ entity_logical_name, attribute_logical_name }) => {
       assertLogicalName(entity_logical_name, "entity logical name");
       assertLogicalName(attribute_logical_name, "attribute logical name");
-      const entityPath = `/EntityDefinitions(LogicalName='${escapeODataString(entity_logical_name)}')`;
       // No $select: MaxLength, MinValue and the other limits are declared on
       // the derived types, which a $select on AttributeMetadata cannot name
       // (400 0x80060888). Addressed by its key, the column comes back as its
@@ -447,11 +448,11 @@ export function registerMetadataReadTools(
       let attribute: unknown;
       try {
         attribute = await client.get(
-          `${entityPath}/Attributes(LogicalName='${escapeODataString(attribute_logical_name)}')`,
+          `/EntityDefinitions(LogicalName='${escapeODataString(entity_logical_name)}')/Attributes(LogicalName='${escapeODataString(attribute_logical_name)}')`,
         );
       } catch (err) {
         if (!isNotFound(err)) throw err;
-        throw (await entityExists(client, entityPath))
+        throw (await entityExists(client, entity_logical_name))
           ? new Error(
               `Attribute not found: ${entity_logical_name}.${attribute_logical_name}`,
             )
