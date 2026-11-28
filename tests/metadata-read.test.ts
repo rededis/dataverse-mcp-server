@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DataverseApiError } from "../src/errors.js";
+import { outcomeOf } from "../src/server/audit.js";
 import { registerAllTools } from "../src/tools/all.js";
 import { createMockServer, notFound, stdio } from "./helpers.js";
 
@@ -1248,6 +1249,10 @@ describe("get_attribute_metadata", () => {
   const TABLE_CHECK_NOT_FOUND = notFoundBody(
     "EntityMetadata With Id = LogicalName='nosuchtable' does not exist.",
   );
+  const DATAVERSE_404 = {
+    outcome: "dataverse-error",
+    error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
+  };
 
   it("names the column when the table exists and the column does not", async () => {
     const client = {
@@ -1257,12 +1262,13 @@ describe("get_attribute_metadata", () => {
         .mockResolvedValueOnce({ LogicalName: "lead" }),
     };
 
-    await expect(read(client, "lead", "nosuchcolumn")).rejects.toThrow(
-      "Attribute not found: lead.nosuchcolumn",
-    );
+    const error = await read(client, "lead", "nosuchcolumn").catch((e) => e);
+    expect(error.message).toBe("Attribute not found: lead.nosuchcolumn");
     expect(client.get).toHaveBeenLastCalledWith(
       "/EntityDefinitions(LogicalName='lead')?$select=LogicalName",
     );
+    // Retold for the agent, logged as the Dataverse error it was.
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
   });
 
   it("names the table when the table does not exist", async () => {
@@ -1273,10 +1279,12 @@ describe("get_attribute_metadata", () => {
         .mockRejectedValueOnce(TABLE_CHECK_NOT_FOUND),
     };
 
-    await expect(read(client, "nosuchtable", "firstname")).rejects.toThrow(
-      /^Entity not found: nosuchtable$/,
+    const error = await read(client, "nosuchtable", "firstname").catch(
+      (e) => e,
     );
+    expect(error.message).toBe("Entity not found: nosuchtable");
     expect(client.get).toHaveBeenCalledTimes(2);
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
   });
 
   it("names the column when the table lookup fails for another reason", async () => {

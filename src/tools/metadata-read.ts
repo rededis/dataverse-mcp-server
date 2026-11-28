@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { DataverseClient } from "../client.js";
-import { isNotFound } from "../errors.js";
+import {
+  DataverseApiError,
+  ExplainedDataverseError,
+  isNotFound,
+} from "../errors.js";
 import {
   buildODataQuery,
   escapeODataString,
@@ -451,12 +455,14 @@ export function registerMetadataReadTools(
           `/EntityDefinitions(LogicalName='${escapeODataString(entity_logical_name)}')/Attributes(LogicalName='${escapeODataString(attribute_logical_name)}')`,
         );
       } catch (err) {
-        if (!isNotFound(err)) throw err;
-        throw (await entityExists(client, entity_logical_name))
-          ? new Error(
-              `Attribute not found: ${entity_logical_name}.${attribute_logical_name}`,
-            )
-          : new Error(`Entity not found: ${entity_logical_name}`);
+        if (!(err instanceof DataverseApiError) || !isNotFound(err)) throw err;
+        // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
+        throw new ExplainedDataverseError(
+          err,
+          (await entityExists(client, entity_logical_name))
+            ? `Attribute not found: ${entity_logical_name}.${attribute_logical_name}`
+            : `Entity not found: ${entity_logical_name}`,
+        );
       }
       return {
         content: [
