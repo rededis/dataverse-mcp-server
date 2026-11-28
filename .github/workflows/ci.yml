@@ -47,7 +47,8 @@ jobs:
       - id: install
         run: npm ci
 
-      # The same command the pre-commit hook runs (check in package.json).
+      # Every check of package.json's check script; the pre-commit hook runs
+      # only its lint and typecheck.
       - name: Check
         run: npm run check
 
@@ -56,8 +57,7 @@ jobs:
 
       # Unused or unresolved code and dependencies and duplicate exports in
       # what ships, src/, by knip.json (#123); it repeats Biome's check for
-      # import cycles. Here only, not in npm run check, which the pre-commit
-      # hook runs too: findings are rare. Tests and scripts are left out on
+      # import cycles. Here only, not in npm run check: findings are rare. Tests and scripts are left out on
       # purpose. An export only a test uses: test through the public entry
       # instead; only a pure function tested case by case keeps its export,
       # marked @internal with the reason (Knip then skips it). knip.json lists the

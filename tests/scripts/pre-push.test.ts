@@ -72,8 +72,8 @@ let log: string;
 
 /**
  * Runs git with an environment of its own, in the work tree unless `cwd` says
- * otherwise. Nothing is inherited: under the pre-commit hook this test runs
- * with GIT_DIR pointing at the real repository, and git would act on that.
+ * otherwise. Nothing is inherited: run from a git hook, this test sees
+ * GIT_DIR pointing at the real repository, and git would act on that.
  */
 function git(
   args: string[],
