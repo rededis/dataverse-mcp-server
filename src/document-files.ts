@@ -14,10 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { GraphClient } from "./graph.js";
-import {
-  type DocumentDelivery,
-  readDocument,
-} from "./tools/documents-download.js";
+import type { DocumentDelivery } from "./tools/documents-download.js";
+import { readDocument } from "./tools/shared/documents.js";
 
 /**
  * One fixed folder, with no setting to change it.

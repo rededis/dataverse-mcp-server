@@ -8,6 +8,7 @@ import { DEFAULT_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { createServerApp, MCP_PATH } from "./app.js";
 import { AuditLog, JsonLinesAuditLogger } from "./audit.js";
 import {
+  downloadsDocuments,
   expiredTokens,
   readListenSettings,
   readServerConfig,
@@ -87,10 +88,7 @@ const audit = new AuditLog(logger, listen.settings.auditKey);
 const { entityPrefix, solutionName } = dataverse.settings;
 // Graph only when a role may download documents: an installation without
 // Graph permissions never asks Entra for a Graph token.
-const downloads = Object.values(serverConfig.config.roles).some((role) =>
-  role.groups.includes("documents-download"),
-);
-const documents = downloads
+const documents = downloadsDocuments(serverConfig.config.roles)
   ? {
       graph: createGraphClient(dataverse.settings),
       maxBytes:

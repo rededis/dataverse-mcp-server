@@ -164,10 +164,10 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     // The file behind download_record_document's link. The audit wrapper
     // covers only tools, so the read writes its own line, with the tool's
     // fields: it is the second half of the same call.
-    const readsDocuments =
-      documents !== undefined &&
-      caller.role.groups.includes("documents-download");
-    if (documents && readsDocuments) {
+    const readDeps = caller.role.groups.includes("documents-download")
+      ? documents
+      : undefined;
+    if (readDeps) {
       registerDocumentResource(server, async (uri, variables, readCtx) => {
         const start = new Date();
         const end = audit.begin();
@@ -196,8 +196,8 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
             {
               client: toolDeps.client,
               entitySets: toolDeps.entitySets,
-              graph: documents.graph,
-              maxBytes: documents.maxBytes,
+              graph: readDeps.graph,
+              maxBytes: readDeps.maxBytes,
               signal: readCtx.mcpReq.signal,
             },
             uri,
@@ -217,7 +217,7 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
 
     // A read of a document from a role without the group: no resource is
     // registered, and the SDK refuses it before any handler runs.
-    if (facts.read && !readsDocuments) {
+    if (facts.read && !readDeps) {
       audit.write({
         durationMs: 0,
         rpcId: facts.read.rpcId,

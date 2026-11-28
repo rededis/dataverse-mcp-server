@@ -5,6 +5,7 @@
 // Dataverse, never from the agent, since a Graph URL or item id would reach
 // any file the app registration can read.
 
+import type { ServerContext } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../../client.js";
 import { RefusedError } from "../../errors.js";
 import { type GraphClient, GraphError } from "../../graph.js";
@@ -455,6 +456,44 @@ export async function findRecordDocument(
 }
 
 /** The Graph path of a located file's content. */
-export function contentPath(document: LocatedDocument): string {
+function contentPath(document: LocatedDocument): string {
   return `/drives/${encodeURIComponent(document.driveId)}/items/${encodeURIComponent(document.itemId)}/content`;
+}
+
+// A progress notification at most every this many bytes, and at the end.
+const PROGRESS_STEP_BYTES = 1024 * 1024;
+
+/**
+ * Reads a located file's content, telling the client how far it got when the
+ * request asked for progress (a progressToken in its _meta).
+ */
+export async function readDocument(
+  graph: GraphClient,
+  document: LocatedDocument,
+  maxBytes: number,
+  ctx: ServerContext,
+  onChunk: (chunk: Uint8Array) => void | Promise<void>,
+): Promise<number> {
+  const progressToken = ctx.mcpReq._meta?.progressToken;
+  let read = 0;
+  let reported = 0;
+  const report = async () => {
+    if (progressToken === undefined) return;
+    reported = read;
+    await ctx.mcpReq.notify({
+      method: "notifications/progress",
+      params: { progressToken, progress: read, total: document.size },
+    });
+  };
+  const total = await graph.download(contentPath(document), {
+    maxBytes,
+    signal: ctx.mcpReq.signal,
+    onChunk: async (chunk) => {
+      await onChunk(chunk);
+      read += chunk.byteLength;
+      if (read - reported >= PROGRESS_STEP_BYTES) await report();
+    },
+  });
+  if (read !== reported) await report();
+  return total;
 }

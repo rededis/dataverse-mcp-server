@@ -118,19 +118,23 @@ const TOKEN = z.strictObject({
     .optional(),
 });
 
+const MAX_BYTES_EXPECTED = `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`;
 const DOCUMENTS = z.strictObject({
   maxBytes: z
-    .int(`expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`)
-    .min(
-      1,
-      `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`,
-    )
-    .max(
-      MAX_DOCUMENT_MAX_BYTES,
-      `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`,
-    )
+    .int(MAX_BYTES_EXPECTED)
+    .min(1, MAX_BYTES_EXPECTED)
+    .max(MAX_DOCUMENT_MAX_BYTES, MAX_BYTES_EXPECTED)
     .optional(),
 });
+
+/** Whether any role may download record documents: Graph is needed then. */
+export function downloadsDocuments(
+  roles: Record<string, Pick<Role, "groups">>,
+): boolean {
+  return Object.values(roles).some((role) =>
+    role.groups.includes("documents-download"),
+  );
+}
 
 const CONFIG = z.strictObject({
   roles: z.record(z.string(), ROLE),
@@ -235,9 +239,7 @@ export function readServerConfig(
   }
 
   const { roles, tokens, documents } = parsed.data;
-  const downloads = Object.values(roles).some((role) =>
-    role.groups.includes("documents-download"),
-  );
+  const downloads = downloadsDocuments(roles);
   const problems = [
     ...(documents && !downloads
       ? [

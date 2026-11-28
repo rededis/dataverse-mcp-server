@@ -5,7 +5,6 @@ import type {
 import { z } from "zod";
 import type { GraphClient } from "../graph.js";
 import {
-  contentPath,
   type DocumentRequest,
   findRecordDocument,
   type LocatedDocument,
@@ -46,44 +45,6 @@ const DOWNLOAD_RECORD_DOCUMENT_INPUT = z.object({
     ),
 });
 
-// A progress notification at most every this many bytes, and at the end.
-const PROGRESS_STEP_BYTES = 1024 * 1024;
-
-/**
- * Reads a located file's content, telling the client how far it got when the
- * request asked for progress (a progressToken in its _meta).
- */
-export async function readDocument(
-  graph: GraphClient,
-  document: LocatedDocument,
-  maxBytes: number,
-  ctx: ServerContext,
-  onChunk: (chunk: Uint8Array) => void | Promise<void>,
-): Promise<number> {
-  const progressToken = ctx.mcpReq._meta?.progressToken;
-  let read = 0;
-  let reported = 0;
-  const report = async () => {
-    if (progressToken === undefined) return;
-    reported = read;
-    await ctx.mcpReq.notify({
-      method: "notifications/progress",
-      params: { progressToken, progress: read, total: document.size },
-    });
-  };
-  const total = await graph.download(contentPath(document), {
-    maxBytes,
-    signal: ctx.mcpReq.signal,
-    onChunk: async (chunk) => {
-      await onChunk(chunk);
-      read += chunk.byteLength;
-      if (read - reported >= PROGRESS_STEP_BYTES) await report();
-    },
-  });
-  if (read !== reported) await report();
-  return total;
-}
-
 export function registerDocumentsDownloadTools(
   server: ToolRegistrar,
   deps: ToolDeps,
@@ -97,7 +58,7 @@ export function registerDocumentsDownloadTools(
   server.registerTool(
     "download_record_document",
     {
-      description: `Get one file from the SharePoint folder of a Dataverse record (document management), by its path inside that folder. The folder is the one the record's document location in Dataverse points to; no other folder or file can be reached. ${delivery.returns} Read-only: nothing in SharePoint changes. The record is read first, so a caller who cannot read it gets an error and no file; SharePoint's own permissions are not applied. A table without document management, a record with no folder or one nested in another record's folder, a path with '..', a backslash or an encoded separator, a path into the folder of another record, a missing file and a file above ${maxBytes} bytes are errors. To find the paths, use list_record_documents.`,
+      description: `Get one file from the SharePoint folder of a Dataverse record (document management), by its path inside that folder. The folder is the one the record's document location in Dataverse points to; no other folder or file can be reached. ${delivery.returns} Read-only: nothing in SharePoint changes. The record is read first, so a caller who cannot read it gets an error and no file; SharePoint's own permissions are not applied. A table without document management, a record with no folder or one nested in another record's folder, a path with a '.' or '..' segment, an empty segment, a backslash, a colon, a control character or an encoded separator, a path into the folder of another record, a missing file and a file above ${maxBytes} bytes are errors. To find the paths, use list_record_documents.`,
       inputSchema: DOWNLOAD_RECORD_DOCUMENT_INPUT,
     },
     async (request, ctx) => {

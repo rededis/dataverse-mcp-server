@@ -12,11 +12,11 @@ import {
 } from "@modelcontextprotocol/server";
 import { RefusedError } from "../errors.js";
 import type { DocumentDelivery } from "../tools/documents-download.js";
-import { readDocument } from "../tools/documents-download.js";
 import {
   type DocumentRequest,
   findRecordDocument,
   type LocateDeps,
+  readDocument,
 } from "../tools/shared/documents.js";
 
 /**

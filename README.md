@@ -227,7 +227,7 @@ Dataverse keeps the documents of a record in SharePoint, and knows only where th
 What is checked:
 
 - The record is read first, as the caller (with `actAs`, as that Dataverse user), and so are its document locations. A caller who cannot read the record gets an error and no file. **SharePoint's own permissions are not applied**: the file is read with the app registration's Graph permission, so anyone who may read the record may read its files.
-- A table without document management, a record with no folder or with more than one, and a location that is not a folder in a document library of a SharePoint site are errors that name the case. A record whose folder sits inside another record's, as with a folder structure based on Account or Contact, is such a location and is not supported yet.
+- A table without document management, a record with no folder or with more than one, and a location that is not a folder in a document library of a SharePoint site are errors that name the case. A record whose folder sits inside another record's, as with a folder structure based on Account or Contact, is such a location and is not supported.
 - A path into the folder of another record nested in this one's (an opportunity's folder inside its account's) is refused: reading the account says nothing of access to the opportunity.
 - A path with `..`, `.`, an empty segment, a backslash, a colon, a control character or an encoded separator is refused before any request, and an item Graph places outside the record's folder is never returned.
 - A file above the size limit (25 MiB by default) is refused before its content is read.
