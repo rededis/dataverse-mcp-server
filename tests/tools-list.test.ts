@@ -57,9 +57,10 @@ describe("tools/list", () => {
     expect(names).toMatchInlineSnapshot(`
       [
         "list_entities",
-        "get_entity_schema",
+        "get_entity_metadata",
         "get_picklist_options",
         "list_entity_keys",
+        "get_attribute_metadata",
         "query_records",
         "get_record",
         "create_record",

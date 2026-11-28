@@ -23,6 +23,8 @@ These rules apply to reviews in `rededis/dataverse-mcp-server`. Reviewers and th
 
 A tool's description and its fields' `.describe()` texts are the contract the agent reads. When you change what a tool does, rewrite every text that describes it in the same change: its description, its fields, other tools' descriptions that name it (`grep -rn '<tool_name>' src/tools`) and its line in the README table. A sentence that describes a limitation an open issue will remove carries a `// Remove … when #NN lands.` comment above it; the change that closes #NN deletes the sentence.
 
+Name a tool that reads the definition of a table or a column with `metadata`, not `schema`: `get_entity_metadata`, `get_attribute_metadata`. `list_entities`, `list_entity_keys` and `get_picklist_options` keep their names, and "Schema" stays the name of the schema-changing tools' README section and module.
+
 ## Agent skills
 
 ### Issue tracker

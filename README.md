@@ -16,7 +16,8 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 |------|-------------|
 | `list_entities` | List Dataverse tables with optional prefix and solution filters |
 | `list_solutions` | List Dataverse solutions (use `uniquename` to filter `list_entities`) |
-| `get_entity_schema` | Get attributes of a specific table — choice columns carry an `option_set` summary |
+| `get_entity_metadata` | Get attributes of a specific table — choice columns carry an `option_set` summary |
+| `get_attribute_metadata` | Get the definition of one column with its type-specific limits (`MaxLength`, `MinValue`/`MaxValue`, `Format`, …) |
 | `query_records` | Query records with OData $filter, $select, $orderby, $expand, and either $top or a page size; a result longer than one page returns a cursor for the next page |
 | `get_record` | Get a single record by ID |
 | `create_record` | Create a record |
@@ -90,7 +91,7 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 
 The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` / `statuscode` can be read the same way as a custom choice column.
 
-`get_entity_schema` reports the same identity per column as a compact `option_set` summary with an `option_count` instead of the values themselves — read the values for a single column with `get_picklist_options`:
+`get_entity_metadata` reports the same identity per column as a compact `option_set` summary with an `option_count` instead of the values themselves — read the values for a single column with `get_picklist_options`:
 
 ```jsonc
 {

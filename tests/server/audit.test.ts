@@ -239,7 +239,7 @@ describe("resultFields", () => {
     expect(resultFields("list_entities", text([{}, {}, {}]), none)).toEqual({
       records: 3,
     });
-    expect(resultFields("get_entity_schema", text([{}]), none)).toEqual({
+    expect(resultFields("get_entity_metadata", text([{}]), none)).toEqual({
       records: 1,
     });
     expect(resultFields("list_entity_keys", text([]), none)).toEqual({

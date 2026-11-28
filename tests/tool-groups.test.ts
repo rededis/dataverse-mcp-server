@@ -21,9 +21,10 @@ function captureTools(register: RegisterTools, allowDelete = false) {
 const EXPECTED_GROUPS = {
   "metadata-read": [
     "list_entities",
-    "get_entity_schema",
+    "get_entity_metadata",
     "get_picklist_options",
     "list_entity_keys",
+    "get_attribute_metadata",
   ],
   "data-read": ["query_records", "get_record"],
   "data-write": ["create_record", "update_record", "delete_record"],
