@@ -76,36 +76,61 @@ export const linkDelivery: DocumentDelivery = {
   },
 };
 
+/** A read's share of the budget, held until its response is delivered. */
+export interface Reservation {
+  /** The bytes taken when the read started, its own included. */
+  readonly inFlightBytes: number;
+  /**
+   * Takes more, up to `bytes` in all, when the read must hold more than it
+   * took (a file longer than Graph reported); refuses when that does not fit.
+   */
+  grow(bytes: number): void;
+  /** Gives it all back; calling it again does nothing. */
+  release(): void;
+}
+
 /**
  * The bytes the server's document reads may hold at once
  * (documents.maxBytesInFlight). A read takes its file's size before it
- * downloads and gives it back however it ends; one that does not fit is
- * refused at once, not queued, so no call waits unseen.
+ * downloads, grows that while it holds more, and gives it back once its
+ * response has been written out or the client went away. A read that does
+ * not fit is refused at once, not queued, so no call waits unseen.
  */
 export class DocumentReadBudget {
   private inFlight = 0;
 
   constructor(readonly maxBytesInFlight: number) {}
 
-  /** The bytes taken now, this read's included; or a refusal. */
-  take(bytes: number): { inFlightBytes: number; release(): void } {
-    if (this.inFlight + bytes > this.maxBytesInFlight) {
+  /** The read's reservation, or a refusal. */
+  take(bytes: number): Reservation {
+    this.assertFits(bytes, bytes);
+    this.inFlight += bytes;
+    let held = bytes;
+    let released = false;
+    return {
+      inFlightBytes: this.inFlight,
+      grow: (total) => {
+        if (released || total <= held) return;
+        this.assertFits(total - held, total);
+        this.inFlight += total - held;
+        held = total;
+      },
+      release: () => {
+        if (released) return;
+        released = true;
+        this.inFlight -= held;
+      },
+    };
+  }
+
+  private assertFits(more: number, bytes: number): void {
+    if (this.inFlight + more > this.maxBytesInFlight) {
       throw new DocumentBudgetError(
         this.inFlight,
         bytes,
         this.maxBytesInFlight,
       );
     }
-    this.inFlight += bytes;
-    let released = false;
-    return {
-      inFlightBytes: this.inFlight,
-      release: () => {
-        if (released) return;
-        released = true;
-        this.inFlight -= bytes;
-      },
-    };
   }
 }
 
@@ -152,7 +177,8 @@ export function documentRequestOf(
 /**
  * Reads the file a URI names: the record is read as the caller again and the
  * file is located again, since a client may send any URI, not only one this
- * server handed out.
+ * server handed out. On success the reservation is the caller's to release
+ * once the response is delivered; on failure it is given back here.
  */
 export async function readDocumentResource(
   deps: LocateDeps & { budget: DocumentReadBudget },
@@ -160,14 +186,22 @@ export async function readDocumentResource(
   request: DocumentRequest,
   ctx: ServerContext,
   onBudget: (inFlightBytes: number) => void,
-): Promise<{ result: ReadResourceResult; size: number }> {
+): Promise<{
+  result: ReadResourceResult;
+  size: number;
+  reservation: Reservation;
+}> {
   const document = await findRecordDocument(deps, request);
-  const taken = deps.budget.take(document.size);
-  onBudget(taken.inFlightBytes);
+  const reservation = deps.budget.take(document.size);
+  onBudget(reservation.inFlightBytes);
   try {
-    return await readTaken(deps, uri, document, ctx);
-  } finally {
-    taken.release();
+    return {
+      ...(await readTaken(deps, uri, document, ctx, reservation)),
+      reservation,
+    };
+  } catch (error) {
+    reservation.release();
+    throw error;
   }
 }
 
@@ -176,6 +210,7 @@ async function readTaken(
   uri: URL,
   document: Awaited<ReturnType<typeof findRecordDocument>>,
   ctx: ServerContext,
+  reservation: Reservation,
 ): Promise<{ result: ReadResourceResult; size: number }> {
   // One buffer of the reported size, grown only if more arrives: the file
   // is held once, then as base64.
@@ -188,9 +223,10 @@ async function readTaken(
     ctx,
     (chunk) => {
       if (length + chunk.byteLength > buffer.byteLength) {
-        const grown = Buffer.allocUnsafe(
-          Math.min(deps.maxBytes, (length + chunk.byteLength) * 2),
-        );
+        const bytes = Math.min(deps.maxBytes, (length + chunk.byteLength) * 2);
+        // The budget covers what is allocated, not what Graph reported.
+        reservation.grow(bytes);
+        const grown = Buffer.allocUnsafe(bytes);
         buffer.copy(grown, 0, 0, length);
         buffer = grown;
       }

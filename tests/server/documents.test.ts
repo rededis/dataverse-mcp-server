@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServerApp } from "../../src/server/app.js";
 import { type AuditLine, AuditLog } from "../../src/server/audit.js";
 import type { Role } from "../../src/server/config.js";
-import { documentUri } from "../../src/server/documents.js";
+import {
+  DocumentBudgetError,
+  DocumentReadBudget,
+  documentUri,
+} from "../../src/server/documents.js";
 import { createServerFactory } from "../../src/server/mcp.js";
 import { ConfigTokenVerifier } from "../../src/server/tokens.js";
 import { NO_PERMISSIONS } from "../../src/tools/permissions.js";
@@ -105,6 +109,23 @@ async function connect(token: string) {
 }
 
 const base64 = Buffer.from(CONTENT).toString("base64");
+
+describe("DocumentReadBudget", () => {
+  it("takes, grows and gives back, and refuses what does not fit", () => {
+    const budget = new DocumentReadBudget(100);
+    const first = budget.take(40);
+    expect(first.inFlightBytes).toBe(40);
+    first.grow(70);
+    expect(() => budget.take(40)).toThrow(DocumentBudgetError);
+    expect(() => first.grow(110)).toThrow(DocumentBudgetError);
+    const second = budget.take(30);
+    expect(second.inFlightBytes).toBe(100);
+    first.release();
+    first.release();
+    expect(budget.take(70).inFlightBytes).toBe(100);
+    second.release();
+  });
+});
 
 describe("download_record_document on the server", () => {
   it("returns a link, and serves the file on resources/read with progress", async () => {
@@ -323,6 +344,115 @@ describe("download_record_document on the server", () => {
       ["ok", undefined, CONTENT.byteLength],
       ["ok", undefined, CONTENT.byteLength],
     ]);
+  });
+
+  // The result stays in memory until its response is written: the budget
+  // is given back then, not when the handler returns.
+  it("holds the budget until the read's response has been read", async () => {
+    await app.close();
+    start(CONTENT.byteLength);
+    const unread = await app.fetch(
+      new Request(`${BASE}/mcp`, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer dora-token",
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": "2026-07-28",
+          "Mcp-Method": "resources/read",
+          "Mcp-Name": documentUri(ARGS),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "resources/read",
+          params: {
+            uri: documentUri(ARGS),
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": { name: "t", version: "0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      }),
+    );
+    expect(unread.status).toBe(200);
+    // Wait for the first read's handler to finish, its body still unread.
+    while (!lines.some((l) => l.resource === "record-document")) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const client = await connect("dora-token");
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).rejects.toThrow(/busy reading other files/);
+    expect(await unread.text()).toContain(
+      Buffer.from(CONTENT).toString("base64"),
+    );
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).resolves.toBeDefined();
+    await client.close();
+  });
+
+  it("gives the budget back when the client goes away before the response is read", async () => {
+    await app.close();
+    start(CONTENT.byteLength);
+    const client = await connect("dora-token");
+    const abandoned = new AbortController();
+    const first = app.fetch(
+      new Request(`${BASE}/mcp`, {
+        method: "POST",
+        signal: abandoned.signal,
+        headers: {
+          Authorization: "Bearer dora-token",
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": "2026-07-28",
+          "Mcp-Method": "resources/read",
+          "Mcp-Name": documentUri(ARGS),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "resources/read",
+          params: {
+            uri: documentUri(ARGS),
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": { name: "t", version: "0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      }),
+    );
+    const response = await first;
+    while (!lines.some((l) => l.resource === "record-document")) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await response.body?.cancel();
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).resolves.toBeDefined();
+    await client.close();
+  });
+
+  // Graph reported a size under the budget; the content is longer.
+  it("takes more of the budget for a file longer than reported, and refuses what does not fit", async () => {
+    await app.close();
+    start(CONTENT.byteLength * 2);
+    storage = () =>
+      chunked(LARGE_CONTENT.slice(0, CONTENT.byteLength * 8), 256);
+    const client = await connect("dora-token");
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).rejects.toThrow(/busy reading other files/);
+    await client.close();
+    expect(lines.find((l) => l.resource === "record-document")).toMatchObject({
+      outcome: "refused",
+      check: "document-budget",
+    });
   });
 
   it("gives the budget back when a read fails", async () => {

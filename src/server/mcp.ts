@@ -219,7 +219,7 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
             { ...request },
             audit.key,
           );
-          const { result, size } = await readDocumentResource(
+          const { result, size, reservation } = await readDocumentResource(
             {
               client: toolDeps.client,
               applicationClient: lookups,
@@ -236,6 +236,10 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
               inFlightBytes = taken;
             },
           );
+          // The result is held until its response is written: the budget
+          // is given back then, or now when nothing will say so.
+          if (facts.read) facts.read.afterResponse.add(reservation.release);
+          else reservation.release();
           line({ outcome: "ok", size });
           return result;
         } catch (error) {

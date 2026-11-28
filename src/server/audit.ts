@@ -398,6 +398,27 @@ type Id = string | number | Fingerprint;
  * `tools/call` request the body's own id and tool name. A notification
  * carries no `call`, so it cannot fake a call's line.
  */
+/**
+ * What runs once a request's response has been written out, or the client
+ * went away: a document read gives its budget back then, not when its
+ * handler returns, since the response is held until it is written.
+ */
+export class AfterResponse {
+  private hooks: (() => void)[] = [];
+  private ran = false;
+
+  add(hook: () => void): void {
+    if (this.ran) hook();
+    else this.hooks.push(hook);
+  }
+
+  run(): void {
+    if (this.ran) return;
+    this.ran = true;
+    for (const hook of this.hooks.splice(0)) hook();
+  }
+}
+
 export interface RequestFacts {
   requestId?: Id;
   call?: { rpcId: Id; tool: string };
@@ -405,7 +426,7 @@ export interface RequestFacts {
    * A `resources/read` with a record document's scheme, and whether its URI
    * matches the template, so that a read no handler sees is logged too.
    */
-  read?: { rpcId: Id; matched: boolean };
+  read?: { rpcId: Id; matched: boolean; afterResponse: AfterResponse };
 }
 
 const FACTS = "dataverse-mcp-server/request";
