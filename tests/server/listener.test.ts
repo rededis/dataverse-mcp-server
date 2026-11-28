@@ -25,6 +25,7 @@ async function start() {
       serverConfig([{ name: "alice", sha256: sha256("alice-token") }]),
     ),
     createServer: createServerFactory({
+      cursorKey: "cursor-key-for-tests-0123456789abcdef",
       client,
       version: "0.0.0-test",
       audit,

@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../client.js";
+import type { PageSizeSettings } from "../config.js";
 import type { Permissions } from "./permissions.js";
 import type { EntitySetCatalog } from "./shared/paths.js";
 
@@ -22,6 +23,16 @@ export interface ToolDeps {
   entityPrefix?: string;
   /** Default for list_entities' solution filter (DATAVERSE_SOLUTION_NAME). */
   solutionName?: string;
+  /**
+   * query_records' page sizes (DATAVERSE_DEFAULT_PAGE_SIZE,
+   * DATAVERSE_MAX_PAGE_SIZE). Absent means the stdio package's.
+   */
+  pageSize?: PageSizeSettings;
+  /**
+   * The HMAC key of query_records' cursors: DATAVERSE_CURSOR_KEY on the
+   * server, a random one per process on stdio.
+   */
+  cursorKey?: string;
   /**
    * What the data-write, actions and functions tools may do. Absent means
    * nothing: a tool whose list is empty is not registered.

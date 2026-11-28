@@ -18,10 +18,26 @@ export interface RequestObserver {
    * concurrency limit or a throttling pause turns away is never sent.
    */
   sent?(): void;
-  answered?(response: { records?: number; more: boolean }): void;
+  answered?(response: {
+    records?: number;
+    more: boolean;
+    listing?: Listing;
+  }): void;
   throttled?(): void;
   heldBack?(): void;
   retried?(): void;
+}
+
+/**
+ * Where a `query_records` call stands in a listing (#193): the page size it
+ * sent, if any, the listing's random id and its page number. They travel in
+ * the cursor, which an agent can edit, so they link honest calls and prove
+ * nothing.
+ */
+export interface Listing {
+  pageSize?: number;
+  chain: string;
+  page: number;
 }
 
 /** A complete response: the body is already read, so it can be retried or logged. */

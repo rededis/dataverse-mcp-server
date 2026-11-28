@@ -489,3 +489,40 @@ describe("DataverseClient observed", () => {
     expect(events).toEqual([]);
   });
 });
+
+// #193: a next link becomes a cursor only when it is this environment's.
+describe("DataverseClient.pathOf", () => {
+  const auth = {} as DataverseAuth;
+  const link =
+    "/accounts?$select=name&$skiptoken=%3Ccookie%20pagenumber=%222%22/%3E";
+  const ORG = "https://org.crm.dynamics.com";
+
+  it.each([
+    [ORG, `${ORG}/api/data/v9.2${link}`],
+    [`${ORG}/`, `${ORG}/api/data/v9.2${link}`],
+    ["https://Org.CRM.dynamics.com", `${ORG}/api/data/v9.2${link}`],
+    [`${ORG}:443`, `${ORG}/api/data/v9.2${link}`],
+    [ORG, `https://ORG.crm.dynamics.com:443/api/data/v9.2${link}`],
+    // An on-premises org name in the path, in another letter case.
+    [
+      "https://crm.example.com/Contoso",
+      `https://crm.example.com/contoso/api/data/v9.2${link}`,
+    ],
+  ])("configured as %s, takes back %s unchanged", (configured, url) => {
+    expect(new DataverseClient(auth, configured).pathOf(url)).toBe(link);
+  });
+
+  it.each([
+    "https://evil.example/api/data/v9.2/accounts?x",
+    `${ORG}.evil.example/api/data/v9.2/accounts?x`,
+    "https://org.crm.dynamics.com@evil.example/api/data/v9.2/accounts?x",
+    "http://org.crm.dynamics.com/api/data/v9.2/accounts?x",
+    `${ORG}:8443/api/data/v9.2/accounts?x`,
+    `${ORG}/api/data/v9.1/accounts?x`,
+    `${ORG}/api/data/v9.2x/accounts?x`,
+    "/api/data/v9.2/accounts?x",
+    "not a url",
+  ])("refuses %s", (url) => {
+    expect(new DataverseClient(auth, ORG).pathOf(url)).toBeUndefined();
+  });
+});

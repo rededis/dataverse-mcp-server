@@ -71,7 +71,7 @@ function defaultAnswer({ method, url }: HttpRequest): HttpResponse {
         { fullname: `${CANARY} One`, emailaddress1: `one@${CANARY}.com` },
         { fullname: `${CANARY} Two`, emailaddress1: `two@${CANARY}.com` },
       ],
-      "@odata.nextLink": `https://org/api/data/v9.2/contacts?$skiptoken=${CANARY}`,
+      "@odata.nextLink": `https://org.crm.dynamics.com/api/data/v9.2/contacts?$skiptoken=${CANARY}`,
     });
   }
   if (method === "POST" && path === "/emails") {
@@ -143,6 +143,7 @@ function createApp() {
       ),
     ),
     createServer: createServerFactory({
+      cursorKey: "cursor-key-for-tests-0123456789abcdef",
       client,
       version: "0.0.0-test",
       audit,
@@ -236,6 +237,9 @@ describe("a tool call's line", () => {
       outcome: "ok",
       records: 2,
       more: true,
+      // No pageSize: a call with top sends none.
+      chain: expect.stringMatching(/^[0-9a-f]{16}$/),
+      page: 1,
       // The entity-set lookup and the query.
       dataverseRequests: 2,
       throttled: false,
@@ -252,6 +256,55 @@ describe("a tool call's line", () => {
       [2, 2],
       [1, 2],
     ]);
+  });
+
+  // #193: the pages of one listing share a chain; the cursor, which holds
+  // the filter's literals and the paging cookie, is never logged.
+  it("links the pages of a listing, without the cursor", async () => {
+    answer = (request) => {
+      const path = decodeURIComponent(
+        request.url.replace(/^.*\/api\/data\/v9\.2/, ""),
+      );
+      if (path.startsWith("/contacts?") && !path.includes("$skiptoken")) {
+        return json({
+          value: [{ fullname: `${CANARY} One` }],
+          "@odata.nextLink": `https://org.crm.dynamics.com/api/data/v9.2${path}&$skiptoken=${CANARY}`,
+        });
+      }
+      if (path.startsWith("/contacts?")) {
+        return json({ value: [{ fullname: `${CANARY} Two` }] });
+      }
+      return defaultAnswer(request);
+    };
+    const first = await call("alice-token", "query_records", {
+      entity_set: "contacts",
+      filter: `fullname eq '${CANARY}'`,
+      page_size: 1,
+    });
+    const { cursor } = JSON.parse(
+      (JSON.parse(first.text) as { result: { content: { text: string }[] } })
+        .result.content[0]!.text,
+    ) as { cursor: string };
+    await call("alice-token", "query_records", {
+      entity_set: "contacts",
+      cursor,
+    });
+
+    expect(lines.map((l) => [l.records, l.more, l.pageSize, l.page])).toEqual([
+      [1, true, 1, 1],
+      [1, false, 1, 2],
+    ]);
+    expect(lines[0]!.chain).toMatch(/^[0-9a-f]{16}$/);
+    expect(lines[1]!.chain).toBe(lines[0]!.chain);
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(cursor);
+    expect(logged).not.toContain(CANARY);
+    expect(logged).not.toContain("skiptoken");
+  });
+
+  it("logs the default page size of a call that names none", async () => {
+    await call("alice-token", "query_records", { entity_set: "contacts" });
+    expect(theLine()).toMatchObject({ pageSize: 50, page: 1 });
   });
 
   it("logs a create's field names and the created id, not the body", async () => {

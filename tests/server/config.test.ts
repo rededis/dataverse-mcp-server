@@ -29,37 +29,56 @@ function problemsOf(text: string): string {
 }
 
 describe("readListenSettings", () => {
+  const CURSOR_KEY = "c".repeat(32);
+  const LISTEN = {
+    DATAVERSE_SERVER_CONFIG: "/c.json",
+    DATAVERSE_CURSOR_KEY: CURSOR_KEY,
+  };
+
   it("defaults to port 3000 on the loopback interface", () => {
-    expect(readListenSettings({ DATAVERSE_SERVER_CONFIG: "/c.json" })).toEqual({
+    expect(readListenSettings({ ...LISTEN })).toEqual({
       ok: true,
-      settings: { host: "127.0.0.1", port: 3000, configPath: "/c.json" },
+      settings: {
+        host: "127.0.0.1",
+        port: 3000,
+        configPath: "/c.json",
+        cursorKey: CURSOR_KEY,
+      },
     });
   });
 
   it("reads DATAVERSE_SERVER_HOST and PORT", () => {
     expect(
       readListenSettings({
-        DATAVERSE_SERVER_CONFIG: "/c.json",
+        ...LISTEN,
         DATAVERSE_SERVER_HOST: "0.0.0.0",
         PORT: "8080",
       }),
     ).toEqual({
       ok: true,
-      settings: { host: "0.0.0.0", port: 8080, configPath: "/c.json" },
+      settings: {
+        host: "0.0.0.0",
+        port: 8080,
+        configPath: "/c.json",
+        cursorKey: CURSOR_KEY,
+      },
     });
   });
 
   // tcsh exports HOST as the machine's name.
   it("ignores HOST", () => {
     const result = readListenSettings({
-      DATAVERSE_SERVER_CONFIG: "/c.json",
+      ...LISTEN,
       HOST: "build-agent-7",
     });
     expect(result.ok && result.settings.host).toBe("127.0.0.1");
   });
 
   it("names a missing config path and a bad port", () => {
-    const result = readListenSettings({ PORT: "80a" });
+    const result = readListenSettings({
+      PORT: "80a",
+      DATAVERSE_CURSOR_KEY: CURSOR_KEY,
+    });
     expect(result).toEqual({
       ok: false,
       problems: [
@@ -71,7 +90,7 @@ describe("readListenSettings", () => {
 
   it.each(["0", "65536", " 80", "8e3"])("rejects PORT=%s", (port) => {
     const result = readListenSettings({
-      DATAVERSE_SERVER_CONFIG: "/c.json",
+      ...LISTEN,
       PORT: port,
     });
     expect(result.ok).toBe(false);
@@ -83,7 +102,7 @@ describe("readListenSettings", () => {
     const key = "k".repeat(32);
     const read = (value: string) =>
       readListenSettings({
-        DATAVERSE_SERVER_CONFIG: "/c.json",
+        ...LISTEN,
         DATAVERSE_AUDIT_KEY: value,
       });
     expect(read(key)).toEqual({
@@ -93,23 +112,48 @@ describe("readListenSettings", () => {
         port: 3000,
         configPath: "/c.json",
         auditKey: key,
+        cursorKey: CURSOR_KEY,
       },
     });
     expect(read("")).toEqual({
       ok: true,
-      settings: { host: "127.0.0.1", port: 3000, configPath: "/c.json" },
+      settings: {
+        host: "127.0.0.1",
+        port: 3000,
+        configPath: "/c.json",
+        cursorKey: CURSOR_KEY,
+      },
     });
   });
 
   it("refuses a DATAVERSE_AUDIT_KEY shorter than 32 characters, without echoing it", () => {
     const result = readListenSettings({
-      DATAVERSE_SERVER_CONFIG: "/c.json",
+      ...LISTEN,
       DATAVERSE_AUDIT_KEY: "short-secret",
     });
     expect(result).toEqual({
       ok: false,
       problems: [
         "DATAVERSE_AUDIT_KEY is 12 characters long (expected at least 32, e.g. from `openssl rand -hex 32`)",
+      ],
+    });
+  });
+
+  // The key of query_records' cursors (#193): required on the server, so
+  // cursors survive a restart and every instance takes them.
+  it("requires DATAVERSE_CURSOR_KEY, at least 32 characters, without echoing it", () => {
+    expect(readListenSettings({ DATAVERSE_SERVER_CONFIG: "/c.json" })).toEqual({
+      ok: false,
+      problems: [
+        "DATAVERSE_CURSOR_KEY is not set (the key that signs query_records cursors, at least 32 characters, e.g. from `openssl rand -hex 32`)",
+      ],
+    });
+    expect(
+      readListenSettings({ ...LISTEN, DATAVERSE_CURSOR_KEY: "short-secret" }),
+    ).toEqual({
+      ok: false,
+      problems: [
+        "DATAVERSE_CURSOR_KEY is 12 characters long (expected at least 32, e.g. from `openssl rand -hex 32`)",
       ],
     });
   });
