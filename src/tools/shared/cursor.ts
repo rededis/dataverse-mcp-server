@@ -9,16 +9,16 @@
 import { randomBytes } from "node:crypto";
 import { assertPathStaysPut } from "../../client.js";
 import { RefusedError } from "../../errors.js";
+import type { Listing } from "../../http.js";
 
-export interface Cursor {
+/**
+ * A listing's place (its page size always set: a call with top gets no
+ * cursor) and where its next page is. `page` is the page the cursor reads,
+ * from 2.
+ */
+export interface Cursor extends Required<Listing> {
   /** The next link without the base URL: `/<entity_set>?…$skiptoken=…`. */
   path: string;
-  /** The `odata.maxpagesize` of the listing's first call. */
-  pageSize: number;
-  /** The listing's random id, for the audit log. */
-  chain: string;
-  /** The page the cursor reads, from 2. */
-  page: number;
 }
 
 const CHAIN = /^[0-9a-f]{16}$/;
@@ -76,6 +76,9 @@ export function readCursor(
   if (typeof path !== "string" || !path.startsWith(`/${entitySet}?`)) {
     refuse(`it does not continue a query of '${entitySet}'`);
   }
+  // With the prefix above and entity_set already checked for its shape, the
+  // part before `?` is `/<entity_set>` and passes: this is the client's own
+  // check, kept in case the prefix check is ever loosened.
   assertPathStaysPut(path);
   if (!isWhole(pageSize) || pageSize < 1 || pageSize > maxPageSize) {
     refuse(`its page size is not a whole number from 1 to ${maxPageSize}`);

@@ -145,12 +145,7 @@ export function registerDataReadTools(
         // Refused before any request, the entity-set lookup included.
         const next = readCursor(cursor, entity_set, pageSize.max);
         await entitySets?.assertExists(entity_set);
-        path = next.path;
-        listing = {
-          pageSize: next.pageSize,
-          chain: next.chain,
-          page: next.page,
-        };
+        ({ path, ...listing } = next);
       } else {
         await entitySets?.assertExists(entity_set);
         path = `/${entity_set}${buildODataQuery({
@@ -202,7 +197,7 @@ export function registerDataReadTools(
         }
         nextCursor = encodeCursor({
           path: nextPath,
-          // Set whenever top is not.
+          // Set whenever top is not: a call with top gets no cursor.
           pageSize: listing.pageSize as number,
           chain: listing.chain,
           page: listing.page + 1,

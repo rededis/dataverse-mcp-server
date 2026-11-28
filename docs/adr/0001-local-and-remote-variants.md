@@ -467,11 +467,11 @@ line is built:
   `actAs`, `requestId`, `tool`, the names the call used (`entitySet`,
   `columns`, `top`, `id`, `operation`, `fields`, `params`, `entity`,
   `attribute`, `optionSet`), `outcome`, the result (`records`, `more`,
-  `createdId`; `pageSize`, `chain` and `page` since #193, below) and what it cost (`dataverseRequests`, `throttled`,
-  `heldBack`, `retries`). `outcome` is `ok`; `refused` with `check` (the
-  names are ADR-0002's) and `got` (a fingerprint); `dataverse-error` with
-  `error: {class, status, code, reason}`, each only when known; or `error`
-  with `error: {class}`. Other lines have `event`: `auth-refused` (with
+  `createdId`; `pageSize`, `chain` and `page` since #193, below) and what
+  it cost (`dataverseRequests`, `throttled`, `heldBack`, `retries`).
+  `outcome` is `ok`; `refused` with `check` (the names are ADR-0002's) and
+  `got` (a fingerprint); `dataverse-error` with `error: {class, status,
+  code, reason}`, each only when known; or `error` with `error: {class}`. Other lines have `event`: `auth-refused` (with
   `reason`, and `token` for an expired one) or `origin-refused`.
 - `dataverseRequests` counts HTTP requests sent to Dataverse, resends after
   a 429 included (so `retries` is also part of it), and the entity-set
@@ -488,7 +488,7 @@ line is built:
   serving and says once on stderr that audit lines are being lost: losing
   the log is not made into losing the service.
 
-_Added on 2026-11-28 (#193)._ `query_records` returns its result a page at a
+_Added 2026-11-28 (#193)._ `query_records` returns its result a page at a
 time, and its line gains `pageSize` (the `odata.maxpagesize` the call sent;
 absent for a call with `top`, which sends none), `chain` (16 hex digits,
 random, the same on every page of one listing) and `page` (1, 2, …).

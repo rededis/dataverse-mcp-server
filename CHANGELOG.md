@@ -16,7 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **BREAKING:** `query_records` returns an object, `{"records": [...], "more": true | false | "unknown", "cursor": "..."}`, instead of a JSON array of records, also when the result fits in one page. `top` must be a whole number from 1 to `DATAVERSE_MAX_PAGE_SIZE` (#193).
 - The `query_records` description says how to read the next page, that an expanded collection is not paged (up to 5000 related rows per record) and to bound it with `$top` inside `expand`; the sentence saying that only one page comes back is gone (#193).
-
 - The `query_records` description says that a filter with too many conditions across relationships is an error, and to use `Microsoft.Dynamics.CRM.In(...)` for a long list of ids (#47).
 
 ## [0.10.3] - 2026-11-24
