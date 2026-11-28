@@ -1,0 +1,11 @@
+# A new worktree (git worktree add) gets dependencies of its own. Without
+# them Node resolves packages from the checkout that holds
+# `.claude/worktrees/`: some tools run on that checkout's versions, others
+# fail. git passes the null-ref as the previous HEAD only for a new
+# worktree's (or clone's) first checkout.
+case "$1" in
+*[!0]*) exit 0 ;;
+esac
+[ -d node_modules ] && exit 0
+echo "post-checkout: a new worktree, installing its dependencies (npm ci)" >&2
+npm ci --no-audit --no-fund

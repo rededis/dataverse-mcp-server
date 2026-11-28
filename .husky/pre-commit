@@ -1,3 +1,9 @@
 #!/usr/bin/env sh
+# Check with this checkout's own tools, not those of the checkout that
+# holds a worktree (see post-checkout).
+[ -d node_modules ] || {
+  echo "pre-commit: this checkout has no node_modules: run npm ci" >&2
+  exit 1
+}
 # Only what is cheap; tests, builds and the rest run in CI (npm run check).
 npm run lint && npm run typecheck
