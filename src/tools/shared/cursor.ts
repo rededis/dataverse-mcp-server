@@ -12,8 +12,9 @@
 // `expand` already allow.
 //
 // The format is a contract with the agent that holds a cursor between
-// calls: a change of fields, or a lower DATAVERSE_MAX_PAGE_SIZE, turns
-// cursors already issued into "Invalid cursor" (ADR-0002, #193).
+// calls: a change of fields turns cursors already issued into "Invalid
+// cursor", and so does a DATAVERSE_MAX_PAGE_SIZE lowered below their page
+// size (ADR-0002, #193).
 
 import { randomBytes } from "node:crypto";
 import { assertPathStaysPut } from "../../client.js";
