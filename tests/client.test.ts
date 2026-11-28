@@ -503,6 +503,11 @@ describe("DataverseClient.pathOf", () => {
     ["https://Org.CRM.dynamics.com", `${ORG}/api/data/v9.2${link}`],
     [`${ORG}:443`, `${ORG}/api/data/v9.2${link}`],
     [ORG, `https://ORG.crm.dynamics.com:443/api/data/v9.2${link}`],
+    // An on-premises org name in the path, in another letter case.
+    [
+      "https://crm.example.com/Contoso",
+      `https://crm.example.com/contoso/api/data/v9.2${link}`,
+    ],
   ])("configured as %s, takes back %s unchanged", (configured, url) => {
     expect(new DataverseClient(auth, configured).pathOf(url)).toBe(link);
   });

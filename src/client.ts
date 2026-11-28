@@ -76,6 +76,8 @@ function assertNoIdentityHeaders(headers: Record<string, string>): void {
 
 export class DataverseClient {
   private baseUrl: string;
+  /** baseUrl parsed, on first use by pathOf. */
+  private base?: URL;
   private executor: RequestExecutor;
   private caller?: OnBehalfOf;
   private observer?: RequestObserver;
@@ -126,21 +128,26 @@ export class DataverseClient {
    */
   pathOf(url: string): string | undefined {
     // The origin is compared parsed, so that the letter case of the host or
-    // an explicit default port in the configured URL does not matter. The
+    // an explicit default port in the configured URL does not matter, and
+    // the base path without regard to case (an on-premises org name). The
     // rest is cut from the string as it came: parsing would re-encode the
     // query, and Dataverse wants its next link back unchanged.
     const [, origin, rest = ""] =
       /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)(.*)$/is.exec(url) ?? [];
     if (origin === undefined) return undefined;
-    const base = new URL(this.baseUrl);
+    this.base ??= new URL(this.baseUrl);
     let sameOrigin: boolean;
     try {
-      sameOrigin = new URL(origin).origin === base.origin;
+      sameOrigin = new URL(origin).origin === this.base.origin;
     } catch {
       return undefined;
     }
-    if (!sameOrigin || !rest.startsWith(`${base.pathname}/`)) return undefined;
-    return rest.slice(base.pathname.length);
+    const basePath = `${this.base.pathname}/`;
+    const head = rest.slice(0, basePath.length);
+    if (!sameOrigin || head.toLowerCase() !== basePath.toLowerCase()) {
+      return undefined;
+    }
+    return rest.slice(basePath.length - 1);
   }
 
   async request(
