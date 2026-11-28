@@ -33,7 +33,8 @@ export type DocumentFailure =
   | "library-not-found"
   | "not-found"
   | "not-a-file"
-  | "outside-folder";
+  | "outside-folder"
+  | "other-record-folder";
 
 export class DocumentError extends Error {
   constructor(
@@ -91,6 +92,8 @@ interface RecordFolder {
   library: string;
   /** The record's folder inside the library. */
   folder: string;
+  /** The record's document location. */
+  locationId: string;
 }
 
 /** A file found in a record's folder, before its content is read. */
@@ -127,6 +130,7 @@ const REGARDING = "_regardingobjectid_value";
 const REGARDING_TABLE = `${REGARDING}@Microsoft.Dynamics.CRM.lookuplogicalname`;
 
 interface LocationRow {
+  sharepointdocumentlocationid?: string;
   relativeurl?: string | null;
   absoluteurl?: string | null;
   servicetype?: number | null;
@@ -190,7 +194,7 @@ async function resolveRecordFolder(
   await client.get(`/${entitySet}(${id})?$select=${table.PrimaryIdAttribute}`);
 
   const locations = (await client.request(
-    `/sharepointdocumentlocations?$select=${LOCATION_COLUMNS},${REGARDING}&$filter=${encodeURIComponent(`${REGARDING} eq ${id} and statecode eq 0`)}`,
+    `/sharepointdocumentlocations?$select=sharepointdocumentlocationid,${LOCATION_COLUMNS},${REGARDING}&$filter=${encodeURIComponent(`${REGARDING} eq ${id} and statecode eq 0`)}`,
     { headers: LOOKUP_NAMES },
   )) as { value?: LocationRow[] };
   // The id alone does not name the record: ids are unique per table, and a
@@ -221,6 +225,9 @@ async function resolveRecordFolder(
   }
   const folder = trimSlashes(location.relativeurl ?? "");
   if (!folder) throw unsupported("the location has no relative URL");
+  if (!location.sharepointdocumentlocationid) {
+    throw unsupported("the location has no id");
+  }
   if (
     !location[PARENT] ||
     location[PARENT_TABLE] !== "sharepointdocumentlocation"
@@ -246,7 +253,42 @@ async function resolveRecordFolder(
   if (!site.absoluteurl || !/^https:\/\//i.test(site.absoluteurl)) {
     throw unsupported("the SharePoint site has no https URL");
   }
-  return { siteUrl: site.absoluteurl, library, folder };
+  return {
+    siteUrl: site.absoluteurl,
+    library,
+    folder,
+    locationId: location.sharepointdocumentlocationid,
+  };
+}
+
+/**
+ * Refuses a path into the folder of another record. With a folder structure
+ * based on Account or Contact, the folders of related records (an
+ * opportunity, a quote) sit inside their account's or contact's folder, and
+ * reading the account says nothing of access to them. Such a folder has a
+ * document location whose parent is this record's.
+ */
+async function assertNotOtherRecordFolder(
+  client: DataverseClient,
+  folder: RecordFolder,
+  segments: readonly string[],
+): Promise<void> {
+  if (segments.length < 2) return;
+  const filter = `${PARENT} eq ${folder.locationId} and statecode eq 0`;
+  const children = (await client.get(
+    `/sharepointdocumentlocations?$select=relativeurl&$filter=${encodeURIComponent(filter)}`,
+  )) as { value?: { relativeurl?: string | null }[] };
+  const first = segments[0]?.toLowerCase();
+  if (
+    (children.value ?? []).some(
+      (child) => trimSlashes(child.relativeurl ?? "").toLowerCase() === first,
+    )
+  ) {
+    throw new DocumentError(
+      "other-record-folder",
+      `'${segments[0]}' in the record's folder is the folder of another record; get its files from that record.`,
+    );
+  }
 }
 
 /** Each segment encoded on its own, so that `#`, `?` and `%` stay in the name. */
@@ -408,6 +450,7 @@ export async function findRecordDocument(
     request.entity_set,
     request.id,
   );
+  await assertNotOtherRecordFolder(deps.client, folder, segments);
   return locateDocument(deps, folder, segments, request.path);
 }
 

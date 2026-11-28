@@ -19,6 +19,7 @@ import {
   ITEM_URL,
   PATH,
   RECORD,
+  SUBFOLDER,
 } from "./documents-fixtures.js";
 
 const MAX = 25 * 1024 * 1024;
@@ -100,6 +101,7 @@ describe("findRecordDocument", () => {
       "locations",
       "library",
       "site",
+      "children",
     ]);
     expect(dataverse[2]?.path).toContain(
       encodeURIComponent(
@@ -246,6 +248,36 @@ describe("findRecordDocument", () => {
     });
     await expect(find()).rejects.toMatchObject({ reason: "no-location" });
     expect(graphRequests).toEqual([]);
+  });
+
+  // A folder structure based on Account or Contact puts the folders of
+  // related records inside their account's or contact's.
+  it("refuses a path into the folder of another record, before Graph", async () => {
+    const { find, graphRequests } = setup({
+      children: { value: [{ relativeurl: "contracts 2026" }] },
+    });
+    await expect(find()).rejects.toMatchObject({
+      reason: "other-record-folder",
+    });
+    expect(graphRequests).toEqual([]);
+  });
+
+  it("does not look for other records' folders for a file at the top", async () => {
+    const { find, dataverse } = setup(
+      {},
+      {
+        [ITEM_URL.replace(`/${encodeURIComponent(SUBFOLDER)}`, "")]: () =>
+          Response.json({
+            ...ITEM_ANSWER,
+            parentReference: {
+              driveId: DRIVE,
+              path: `/drives/${DRIVE}/root:/${FOLDER}`,
+            },
+          }),
+      },
+    );
+    await find(FILE_NAME);
+    expect(dataverse.map((r) => r.step)).not.toContain("children");
   });
 
   it("refuses an unknown entity set", async () => {

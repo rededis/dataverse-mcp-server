@@ -184,7 +184,7 @@ describe("download_record_document on the server", () => {
     await client.readResource({ uri: documentUri(ARGS) });
     await client.close();
     expect(dataverse.filter((r) => r.step !== "metadata")).toEqual(
-      ["record", "locations", "library", "site"].map((step) =>
+      ["record", "locations", "library", "site", "children"].map((step) =>
         expect.objectContaining({ step, as: DAVE }),
       ),
     );
