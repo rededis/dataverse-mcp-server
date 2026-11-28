@@ -553,8 +553,8 @@ describe("roles", () => {
   });
 
   // fetch resolves `..` and drops what follows `#`, so this name used to
-  // turn get_entity_metadata into GET /contacts for a role that may not read
-  // data.
+  // turn get_entity_schema (now get_entity_metadata) into GET /contacts for
+  // a role that may not read data.
   it("keeps a metadata-only role from reading rows through a metadata tool", async () => {
     expect(await toolNames("mona-token")).not.toContain("query_records");
     const result = await call("mona-token", "get_entity_metadata", {
