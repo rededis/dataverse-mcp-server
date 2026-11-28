@@ -136,26 +136,42 @@ async function tableOf(
  * folder (a document location's `relativeurl`), the subfolders as they are
  * named, and the file name percent-encoded. The record's folder need not
  * come first: when it sits inside another record's folder, the path starts
- * with that one. The folder's name carries the record's id, so it is found
- * as a whole segment wherever it is; when it is not found, the whole path is
- * kept. The file name is taken from `fullname` rather than decoded, so a `%`
- * in a folder name is left alone; only without `fullname` is the last
- * segment decoded.
+ * with that one. So each of the record's folders is looked for as a whole
+ * segment anywhere in the path, and the one that comes first is cut off. A
+ * later match is a subfolder that happens to share another location's name,
+ * and stays in the path. When none is found, the whole path is kept. The
+ * file name is taken from `fullname` rather than decoded, so a `%` in a
+ * folder name is left alone; only without `fullname` is the last segment
+ * decoded.
  */
 function pathInFolder(row: DocumentRow, folders: string[]): string | null {
   const location = row.relativelocation;
   if (location === undefined) return fileName(row);
-  const start = Math.max(0, ...folders.map((f) => afterFolder(location, f)));
-  const segments = location.slice(start).split("/");
+  const first = folders
+    .map((f) => folderIn(location, f))
+    .reduce<FolderMatch | undefined>(
+      (earliest, m) => (m && (!earliest || m.at < earliest.at) ? m : earliest),
+      undefined,
+    );
+  const segments = location.slice(first?.after ?? 0).split("/");
   segments[segments.length - 1] = fileName(row) ?? "";
   return segments.join("/");
 }
 
-/** Where the path continues after `folder`, or 0 when it is not in it. */
-function afterFolder(location: string, folder: string): number {
-  if (location.startsWith(`${folder}/`)) return folder.length + 1;
-  const at = location.indexOf(`/${folder}/`);
-  return at < 0 ? 0 : at + folder.length + 2;
+/** Where a folder starts in a path, and where the path goes on after it. */
+interface FolderMatch {
+  at: number;
+  after: number;
+}
+
+function folderIn(location: string, folder: string): FolderMatch | undefined {
+  if (location.startsWith(`${folder}/`)) {
+    return { at: 0, after: folder.length + 1 };
+  }
+  const slash = location.indexOf(`/${folder}/`);
+  return slash < 0
+    ? undefined
+    : { at: slash + 1, after: slash + folder.length + 2 };
 }
 
 /** `fullname`; without it, the last segment of `relativelocation`, decoded. */

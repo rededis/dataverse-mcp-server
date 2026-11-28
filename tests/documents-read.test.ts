@@ -319,6 +319,35 @@ describe("list_record_documents", () => {
     expect(JSON.parse(text).files[0].path).toBe("Scans/scan_2026-01-10.png");
   });
 
+  // A record with two document locations, one of them named like a
+  // subfolder of the other: the subfolder stays in the path.
+  it.each([
+    [["B"], `${FOLDER}/B/invoice.pdf`, "B/invoice.pdf"],
+    [
+      ["Root_B"],
+      `${FOLDER}/Archive/Root_B/invoice.pdf`,
+      "Archive/Root_B/invoice.pdf",
+    ],
+    [["B"], "B/invoice.pdf", "invoice.pdf"],
+  ])(
+    "cuts off the record's folder that comes first (other location %j, path %s)",
+    async (other, relativelocation, path) => {
+      const { text } = await list({
+        ...ANSWERS,
+        locations: {
+          value: [
+            ...LOCATIONS.value,
+            ...other.map((relativeurl) => ({ relativeurl })),
+          ],
+        },
+        documents: documents([
+          { ...AT_TOP, fullname: "invoice.pdf", relativelocation },
+        ]),
+      });
+      expect(JSON.parse(text).files[0].path).toBe(path);
+    },
+  );
+
   it("keeps the whole path when no location's folder is in it", async () => {
     const { text } = await list({
       ...ANSWERS,
