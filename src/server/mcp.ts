@@ -6,6 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../client.js";
 import { HTTP_PAGE_SIZE } from "../config.js";
+import type { GraphClient } from "../graph.js";
 import {
   SERVER_TOOL_GROUPS,
   type ServerToolGroup,
@@ -21,6 +22,14 @@ import {
   requestFactsOf,
   resultFields,
 } from "./audit.js";
+import {
+  DocumentBudgetError,
+  DocumentReadBudget,
+  documentRequestOf,
+  linkDelivery,
+  readDocumentResource,
+  registerDocumentResource,
+} from "./documents.js";
 import { callerOf } from "./tokens.js";
 
 export interface ServerFactoryDeps
@@ -31,6 +40,15 @@ export interface ServerFactoryDeps
   audit: AuditLog;
   /** DATAVERSE_CURSOR_KEY. */
   cursorKey: string;
+  /**
+   * Graph, the size limit and the budget of reads at once, when a role has
+   * the documents-download group.
+   */
+  documents?: {
+    graph: GraphClient;
+    maxBytes: number;
+    maxBytesInFlight: number;
+  };
 }
 
 // A tool name as MCP allows it; anything else in the body is fingerprinted.
@@ -59,8 +77,12 @@ type ToolHandler = (
  * default cache hint (`cacheScope: "private"`) allows for.
  */
 export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
-  const { client, version, entityPrefix, solutionName, audit } = deps;
+  const { client, version, entityPrefix, solutionName, audit, documents } =
+    deps;
   const pageSize = deps.pageSize ?? HTTP_PAGE_SIZE;
+  // One budget for the process: every request's reads draw on it.
+  const budget =
+    documents && new DocumentReadBudget(documents.maxBytesInFlight);
   // The entity sets found so far, shared by every request's catalog.
   const knownEntitySets = new Set<string>();
   const groups = Object.keys(SERVER_TOOL_GROUPS) as ServerToolGroup[];
@@ -70,6 +92,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     const facts = requestFactsOf(ctx.authInfo);
     const metrics = new CallMetrics();
     const observed = client.observed(metrics.data);
+    // The application user, for the call's own lookups: whether a table
+    // exists, and the document check that only refuses (LocateDeps).
+    const lookups = client.observed(metrics.lookups);
     const toolDeps: ToolDeps = {
       client: caller.actAs
         ? observed.onBehalfOf({ name: caller.name, objectId: caller.actAs })
@@ -82,10 +107,15 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       // Looked up as the application user: whether a table exists is not a
       // question of the caller's privileges. The lookup is the call's own
       // request, and its rows are not the call's records.
-      entitySets: new EntitySetCatalog(
-        client.observed(metrics.lookups),
-        knownEntitySets,
-      ),
+      entitySets: new EntitySetCatalog(lookups, knownEntitySets),
+      ...(documents && {
+        documents: {
+          graph: documents.graph,
+          maxBytes: documents.maxBytes,
+          delivery: linkDelivery,
+          applicationClient: lookups,
+        },
+      }),
     };
     const who = {
       token: caller.name,
@@ -152,6 +182,92 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       if (caller.role.groups.includes(group)) {
         SERVER_TOOL_GROUPS[group](registrar, toolDeps);
       }
+    }
+
+    // The file behind download_record_document's link. The audit wrapper
+    // covers only tools, so the read writes its own line, with the tool's
+    // fields: it is the second half of the same call.
+    const readDeps = caller.role.groups.includes("documents-download")
+      ? documents
+      : undefined;
+    if (readDeps && budget) {
+      registerDocumentResource(server, async (uri, variables, readCtx) => {
+        const start = new Date();
+        const end = audit.begin();
+        let fields: Record<string, unknown> = {};
+        let inFlightBytes: number | undefined;
+        const line = (ending: Record<string, unknown>) =>
+          audit.write(
+            {
+              durationMs: Date.now() - start.getTime(),
+              rpcId: audit.id(readCtx.mcpReq.id),
+              ...who,
+              resource: "record-document",
+              ...fields,
+              ...ending,
+              ...(inFlightBytes !== undefined && { inFlightBytes }),
+              // What the read cost the process, base64 and response included.
+              rssBytes: process.memoryUsage().rss,
+              ...metrics.summary(),
+            },
+            start,
+          );
+        try {
+          const request = documentRequestOf(variables);
+          fields = callFields(
+            "download_record_document",
+            { ...request },
+            audit.key,
+          );
+          const { result, size, reservation } = await readDocumentResource(
+            {
+              client: toolDeps.client,
+              applicationClient: lookups,
+              entitySets: toolDeps.entitySets,
+              graph: readDeps.graph,
+              maxBytes: readDeps.maxBytes,
+              budget,
+              signal: readCtx.mcpReq.signal,
+            },
+            uri,
+            request,
+            readCtx,
+            (taken) => {
+              inFlightBytes = taken;
+            },
+          );
+          // The result is held until its response is written: the budget
+          // is given back then, or now when nothing will say so.
+          if (facts.read) facts.read.afterResponse.add(reservation.release);
+          else reservation.release();
+          line({ outcome: "ok", size });
+          return result;
+        } catch (error) {
+          // A read refused at admission logs what the others held; one
+          // refused while growing keeps what it logged at admission.
+          if (error instanceof DocumentBudgetError) {
+            inFlightBytes ??= error.inFlightBytes;
+          }
+          line(outcomeOf(error, audit.key));
+          throw error;
+        } finally {
+          end();
+        }
+      });
+    }
+
+    // A read of a document the handler never sees, so the line is written
+    // here: from a role without the group, where no resource is registered,
+    // or with a URI the template does not match. The SDK refuses both.
+    if (facts.read && (!readDeps || !facts.read.matched)) {
+      audit.write({
+        durationMs: 0,
+        rpcId: facts.read.rpcId,
+        ...who,
+        resource: "record-document",
+        outcome: "refused",
+        check: readDeps ? "resource-not-found" : "resource-not-in-role",
+      });
     }
 
     // A call to a tool the role does not have: the SDK answers "not found"

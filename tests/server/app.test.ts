@@ -11,6 +11,7 @@ import type { Role } from "../../src/server/config.js";
 import { createServerFactory } from "../../src/server/mcp.js";
 import { ConfigTokenVerifier } from "../../src/server/tokens.js";
 import { NO_PERMISSIONS } from "../../src/tools/permissions.js";
+import { SERVER_TOOL_GROUPS } from "../../src/tools/server-groups.js";
 import { READER, serverConfig, sha256 } from "./helpers.js";
 
 const BASE = "http://127.0.0.1:8080";
@@ -29,9 +30,11 @@ const SUPPORT: Role = {
   },
 };
 
-// Every group, listed in reverse to show the role's order does not matter.
+// Every group, listed in reverse to show the role's order does not matter;
+// a test below holds it to SERVER_TOOL_GROUPS.
 const EVERYTHING: Role = {
   groups: [
+    "documents-download",
     "documents-read",
     "functions",
     "actions",
@@ -194,6 +197,13 @@ async function connect(token: string) {
   await client.connect(transport);
   return client;
 }
+
+// A new group the role misses would leave its tools untested here.
+it("the EVERYTHING role lists every server group", () => {
+  expect([...EVERYTHING.groups].sort()).toEqual(
+    Object.keys(SERVER_TOOL_GROUPS).sort(),
+  );
+});
 
 describe("routes outside the auth gate", () => {
   it("answers /health without a token and without calling Dataverse", async () => {

@@ -11,7 +11,13 @@ import {
   readRequestBody,
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
-import { type AuditLog, type RequestFacts, withRequestFacts } from "./audit.js";
+import {
+  AfterResponse,
+  type AuditLog,
+  type RequestFacts,
+  withRequestFacts,
+} from "./audit.js";
+import { DOCUMENT_URI_SCHEME, isDocumentUri } from "./documents.js";
 import type { TokenVerifier } from "./tokens.js";
 
 export interface ServerAppOptions {
@@ -149,12 +155,73 @@ export function createServerApp(options: ServerAppOptions): ServerApp {
       return bearerAuthChallengeResponse(error);
     }
 
-    const { forward, parsedBody, call } = await readCall(request, audit);
-    const facts: RequestFacts = { ...withRequestId, ...(call && { call }) };
-    return handler.fetch(forward, {
+    const { forward, parsedBody, call, read } = await readCall(request, audit);
+    const facts: RequestFacts = {
+      ...withRequestId,
+      ...(call && { call }),
+      ...(read && { read }),
+    };
+    const response = handler.fetch(forward, {
       authInfo: withRequestFacts(authInfo, facts),
       ...(parsedBody !== undefined && { parsedBody }),
     });
+    return read ? afterBody(response, read.afterResponse) : response;
+  }
+}
+
+/**
+ * The response, with `after` run once its body has been read to the end or
+ * cancelled (the client went away), or at once when there is no body.
+ */
+async function afterBody(
+  pending: Promise<Response>,
+  after: AfterResponse,
+): Promise<Response> {
+  let response: Response;
+  try {
+    response = await pending;
+  } catch (error) {
+    after.run();
+    throw error;
+  }
+  const body = response.body;
+  if (!body) {
+    after.run();
+    return response;
+  }
+  const reader = body.getReader();
+  const watched = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          after.run();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        controller.error(error);
+        after.run();
+      }
+    },
+    async cancel(reason) {
+      after.run();
+      await reader.cancel(reason);
+    },
+  });
+  return new Response(watched, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+function normalizedUri(uri: string): string | undefined {
+  try {
+    return new URL(uri).toString();
+  } catch {
+    return undefined;
   }
 }
 
@@ -173,6 +240,7 @@ async function readCall(
   forward: Request;
   parsedBody?: unknown;
   call?: RequestFacts["call"];
+  read?: RequestFacts["read"];
 }> {
   if (
     request.method !== "POST" ||
@@ -196,5 +264,26 @@ async function readCall(
     typeof parsedBody.params?.name === "string"
       ? { rpcId: audit.id(parsedBody.id), tool: parsedBody.params.name }
       : undefined;
-  return { forward: request, parsedBody, ...(call && { call }) };
+  // Seen as the SDK sees it: it matches templates against the URI as the
+  // URL parser writes it (scheme in lower case, `..` resolved).
+  const uri =
+    isJSONRPCRequest(parsedBody) &&
+    parsedBody.method === "resources/read" &&
+    typeof parsedBody.params?.uri === "string"
+      ? normalizedUri(parsedBody.params.uri)
+      : undefined;
+  const read =
+    uri?.startsWith(DOCUMENT_URI_SCHEME) && isJSONRPCRequest(parsedBody)
+      ? {
+          rpcId: audit.id(parsedBody.id),
+          matched: isDocumentUri(uri),
+          afterResponse: new AfterResponse(),
+        }
+      : undefined;
+  return {
+    forward: request,
+    parsedBody,
+    ...(call && { call }),
+    ...(read && { read }),
+  };
 }

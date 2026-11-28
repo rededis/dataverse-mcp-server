@@ -1,18 +1,13 @@
 import { z } from "zod";
-import type { DataverseClient } from "../client.js";
 import { DataverseApiError, ExplainedDataverseError } from "../errors.js";
+import { decoded, type Table, tableOf } from "./shared/document-table.js";
 import {
   type FetchLink,
   type FetchResult,
   runFetchXml,
 } from "./shared/fetchxml.js";
 import { buildODataQuery } from "./shared/odata.js";
-import {
-  assertEntitySetName,
-  assertRecordId,
-  findEntitySet,
-  unknownEntitySet,
-} from "./shared/paths.js";
+import { assertEntitySetName, assertRecordId } from "./shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
 const LIST_RECORD_DOCUMENTS_INPUT = z.object({
@@ -37,21 +32,6 @@ const SHAREPOINT_AUTHORIZATION_FAILURE = "0x800608b4";
 // SPNotEnabledForEntity: the table has document management off. Checked in
 // the metadata first; this covers a change between the two requests.
 const SP_NOT_ENABLED_FOR_ENTITY = "0x8006073b";
-
-interface TableDefinition {
-  EntitySetName?: string;
-  LogicalName?: string;
-  PrimaryIdAttribute?: string;
-  IsDocumentManagementEnabled?: boolean;
-}
-
-/** What the tool needs of the record's table. */
-interface Table {
-  entitySet: string;
-  logicalName: string;
-  primaryId: string;
-  documentManagement: boolean;
-}
 
 interface DocumentRow {
   documentid?: number;
@@ -110,26 +90,6 @@ function totalAndNote(
     : {};
 }
 
-async function tableOf(
-  client: DataverseClient,
-  entitySet: string,
-): Promise<Table> {
-  const table = await findEntitySet<TableDefinition>(
-    client,
-    entitySet,
-    "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled",
-  );
-  if (!table?.LogicalName || !table.PrimaryIdAttribute) {
-    throw unknownEntitySet(entitySet);
-  }
-  return {
-    entitySet,
-    logicalName: table.LogicalName,
-    primaryId: table.PrimaryIdAttribute,
-    documentManagement: table.IsDocumentManagementEnabled === true,
-  };
-}
-
 /**
  * The file's path inside the record's folder, as SharePoint names it.
  * `relativelocation` is the path in the document library: the record's
@@ -181,14 +141,6 @@ function fileName(row: DocumentRow): string | null {
   return last === undefined ? null : decoded(last);
 }
 
-function decoded(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
 /** The join from a row's `regardingobjectid` to the record. */
 function recordLink(table: Table, id: string): FetchLink {
   return {
@@ -223,9 +175,8 @@ export function registerDocumentsReadTools(
   server.registerTool(
     "list_record_documents",
     {
-      // Remove "and no tool here downloads a file" when #94 lands.
       // Remove the sentence on Account or Contact folders when #202 lands.
-      description: `List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most ${MAX_FILES} files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content, and no tool here downloads a file. To read the record itself, use get_record.`,
+      description: `List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most ${MAX_FILES} files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content: download_record_document, where it is enabled, gets a file by its path. To read the record itself, use get_record.`,
       inputSchema: LIST_RECORD_DOCUMENTS_INPUT,
     },
     async ({ entity_set, id }) => {

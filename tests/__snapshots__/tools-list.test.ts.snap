@@ -1,5 +1,35 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`tools/list > adds download_record_document when documents download is on 1`] = `
+{
+  "description": "Get one file from the SharePoint folder of a Dataverse record (document management), by its path inside that folder. The folder is the one the record's document location in Dataverse points to; no other folder or file can be reached. Saves the file in the system's temporary folder, under dataverse-mcp-server/, and returns its absolute path, size in bytes and MIME type; the content is not returned, so read only what is needed from the saved file. An existing file of the same name is kept: the new one gets ' (1)', ' (2)', … before its extension. Read-only: nothing in SharePoint changes. The record is read first, so a caller who cannot read it gets an error and no file; SharePoint's own permissions are not applied. A table without document management, a record with no folder or one nested in another record's folder, a path with a '.' or '..' segment, an empty segment, a backslash, a colon, a control character or an encoded separator, a path into the folder of another record, a missing file, a file above 26214400 bytes, and a download that arrives incomplete or stops sending are errors. To find the paths, use list_record_documents.",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "entity_set": {
+        "description": "Entity set name of the record (plural, e.g. 'accounts')",
+        "type": "string",
+      },
+      "id": {
+        "description": "Record GUID",
+        "type": "string",
+      },
+      "path": {
+        "description": "The file's path inside the record's SharePoint folder, as list_record_documents returns it, with '/' between subfolders, e.g. 'offer.pdf' or 'Contracts/offer.pdf'",
+        "type": "string",
+      },
+    },
+    "required": [
+      "entity_set",
+      "id",
+      "path",
+    ],
+    "type": "object",
+  },
+  "name": "download_record_document",
+}
+`;
+
 exports[`tools/list > matches the snapshot with deletes disabled 1`] = `
 [
   {
@@ -765,7 +795,7 @@ exports[`tools/list > matches the snapshot with deletes disabled 1`] = `
     "name": "list_entity_keys",
   },
   {
-    "description": "List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most 100 files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content, and no tool here downloads a file. To read the record itself, use get_record.",
+    "description": "List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most 100 files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content: download_record_document, where it is enabled, gets a file by its path. To read the record itself, use get_record.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1800,7 +1830,7 @@ exports[`tools/list > matches the snapshot with deletes enabled 1`] = `
     "name": "list_entity_keys",
   },
   {
-    "description": "List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most 100 files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content, and no tool here downloads a file. To read the record itself, use get_record.",
+    "description": "List the files in a record's SharePoint document folder, the ones its Documents tab shows, files in subfolders included; only reads. Returns { files: [{ name, path, file_type, size_bytes, modified_on, modified_by, url }], total }: at most 100 files, most recently modified first, where path is relative to the record's folder and url is the file's SharePoint address as Dataverse gives it; when the folder holds more files, a note says so, and total gives their number when Dataverse could count them all (up to 5000). A record without a document folder the caller can see gets a message saying so instead of a list. An unknown entity set, a table with document management off, a record that does not exist or that the caller may not read, and a missing one-time admin setup for reading SharePoint documents through the Dataverse API are errors. With a folder structure based on Account or Contact, the list for an account or contact also holds the files in the folders of its related records, and the caller's access to those records is not checked. It returns no file content: download_record_document, where it is enabled, gets a file by its path. To read the record itself, use get_record.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

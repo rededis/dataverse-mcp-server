@@ -216,7 +216,7 @@ const HTTP_DATE =
  * missing, unreadable, zero, already past or too large to be a number.
  * Dataverse documents whole seconds; RFC 9110 also allows a date.
  */
-function parseRetryAfter(header: string | null): number | undefined {
+export function parseRetryAfter(header: string | null): number | undefined {
   const value = header?.trim() ?? "";
   let ms: number;
   if (/^\d+$/.test(value)) ms = Number(value) * 1000;
@@ -231,7 +231,7 @@ function parseRetryAfter(header: string | null): number | undefined {
  * The wait before the next send when Dataverse named none: 2 s, 4 s, 8 s, …
  * as in Microsoft's Web API sample.
  */
-function backoffMs(attempt: number): number {
+export function backoffMs(attempt: number): number {
   return 2 ** attempt * 1000;
 }
 

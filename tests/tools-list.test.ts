@@ -2,7 +2,11 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import type { DataverseClient } from "../src/client.js";
+import { saveToDisk } from "../src/document-files.js";
+import type { GraphClient } from "../src/graph.js";
 import { registerAllTools } from "../src/tools/all.js";
+import type { DocumentsDeps } from "../src/tools/documents-download.js";
+import { DEFAULT_DOCUMENT_MAX_BYTES } from "../src/tools/shared/documents.js";
 import { stdio } from "./helpers.js";
 
 // The wire contract of the stdio server, registered the way src/index.ts
@@ -14,9 +18,13 @@ import { stdio } from "./helpers.js";
 // Registration never touches the client; listing tools makes no Dataverse call.
 const client = {} as DataverseClient;
 
-async function fetchTools(allowDelete: boolean) {
+async function fetchTools(allowDelete: boolean, documents?: DocumentsDeps) {
   const server = new McpServer({ name: "snapshot", version: "0.0.0" });
-  registerAllTools(server, { client, ...stdio(allowDelete) });
+  registerAllTools(server, {
+    client,
+    ...stdio(allowDelete),
+    ...(documents && { documents }),
+  });
 
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
@@ -84,5 +92,24 @@ describe("tools/list", () => {
       ]
     `);
     expect((await fetchTools(true)).map((t) => t.name)).toEqual(names);
+  });
+
+  // DATAVERSE_DOCUMENTS_DOWNLOAD=true: the tool with the stdio delivery,
+  // after the other server groups and before the development tools.
+  it("adds download_record_document when documents download is on", async () => {
+    const graph = {} as GraphClient;
+    const tools = await fetchTools(false, {
+      graph,
+      maxBytes: DEFAULT_DOCUMENT_MAX_BYTES,
+      delivery: saveToDisk(graph, DEFAULT_DOCUMENT_MAX_BYTES),
+    });
+    const names = tools.map((t) => t.name);
+    expect(names.indexOf("download_record_document")).toBe(
+      names.indexOf("list_record_documents") + 1,
+    );
+    const { name, description, inputSchema } = tools.find(
+      (t) => t.name === "download_record_document",
+    ) as (typeof tools)[number];
+    expect({ name, description, inputSchema }).toMatchSnapshot();
   });
 });

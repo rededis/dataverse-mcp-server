@@ -6,13 +6,15 @@ import { registerAllTools } from "../src/tools/all.js";
 import { registerDevelopmentTools } from "../src/tools/development/index.js";
 import { SERVER_TOOL_GROUPS } from "../src/tools/server-groups.js";
 import type { RegisterTools } from "../src/tools/types.js";
-import { createMockServer, stdio } from "./helpers.js";
+import { createMockServer, documentsDeps, stdio } from "./helpers.js";
 
 const client = {} as DataverseClient;
+// Built once: the schemas test below compares two registrations.
+const documents = documentsDeps();
 
 function captureTools(register: RegisterTools, allowDelete = false) {
   const server = createMockServer();
-  register(server, { client, ...stdio(allowDelete) });
+  register(server, { client, ...stdio(allowDelete), documents });
   return server.tools;
 }
 
@@ -31,6 +33,7 @@ const EXPECTED_GROUPS = {
   actions: ["invoke_action"],
   functions: ["invoke_function"],
   "documents-read": ["list_record_documents"],
+  "documents-download": ["download_record_document"],
   development: [
     "list_solutions",
     "get_attribute_dependencies",
@@ -63,6 +66,13 @@ describe("tool groups", () => {
       );
     });
   }
+
+  // An installation without Graph permissions: nothing to register.
+  it("documents-download registers nothing without its dependencies", () => {
+    const server = createMockServer();
+    SERVER_TOOL_GROUPS["documents-download"](server, { client, ...stdio() });
+    expect(server.tools.size).toBe(0);
+  });
 
   it("development registers its tools", () => {
     expect([...captureTools(registerDevelopmentTools).keys()].sort()).toEqual(
@@ -198,6 +208,17 @@ describe("import boundary", () => {
     );
     expect([...outsideImporters]).toEqual(["src/tools/all.ts"]);
     expect(importers.get("src/tools/all.ts")).toEqual(["src/index.ts"]);
+  });
+
+  // The server keeps a file in memory and never writes one (#94): the module
+  // that saves documents to disk belongs to the stdio package.
+  it("only src/index.ts imports src/document-files.ts", () => {
+    expect(importersOf().get("src/document-files.ts")).toEqual([
+      "src/index.ts",
+    ]);
+    expect(reachableFrom("src/server/index.ts")).not.toContain(
+      "src/document-files.ts",
+    );
   });
 
   // The other direction (#126): src/server builds on the rest of src/, never
