@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
 import { HTTP_PAGE_SIZE } from "../config.js";
-import { createDataverseClient, readDataverseSettings } from "../dataverse.js";
+import {
+  createDataverseClient,
+  createGraphClient,
+  readDataverseSettings,
+} from "../dataverse.js";
 import { createServerApp, MCP_PATH } from "./app.js";
 import { AuditLog, JsonLinesAuditLogger } from "./audit.js";
 import {
+  documentsBudget,
+  downloadsDocuments,
   expiredTokens,
   readListenSettings,
   readServerConfig,
@@ -81,6 +87,14 @@ process.stdout.on("error", (error) => {
 const audit = new AuditLog(logger, listen.settings.auditKey);
 
 const { entityPrefix, solutionName, pageSize } = dataverse.settings;
+// Graph only when a role may download documents: an installation without
+// Graph permissions never asks Entra for a Graph token.
+const documents = downloadsDocuments(serverConfig.config.roles)
+  ? {
+      graph: createGraphClient(dataverse.settings),
+      ...documentsBudget(serverConfig.config.documents),
+    }
+  : undefined;
 const app = createServerApp({
   verifier: new ConfigTokenVerifier(serverConfig.config),
   createServer: createServerFactory({
@@ -91,6 +105,7 @@ const app = createServerApp({
     cursorKey: listen.settings.cursorKey,
     version,
     audit,
+    ...(documents && { documents }),
   }),
   audit,
   onerror: logError,

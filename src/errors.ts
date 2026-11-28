@@ -189,6 +189,9 @@ export type RefusalCheck =
   | "unknown-entity-set"
   | "path"
   | "identity-headers"
+  | "document-path"
+  | "document-size"
+  | "document-budget"
   | "cursor";
 
 /**

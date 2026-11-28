@@ -112,9 +112,10 @@ configuration (#72, #77):
 | `actions` | `invoke_action` |
 | `functions` | `invoke_function` |
 | `documents-read` | `list_record_documents` |
+| `documents-download` | `download_record_document` |
 | `development` | `list_solutions`, `get_attribute_dependencies`, `create_entity`, `add_attribute`, `update_attribute`, `delete_attribute`, `create_relationship`, `add_entity_key`, `delete_entity_key`, `add_picklist_option`, `update_picklist_option`, `delete_picklist_option` |
 
-The npm package registers all seven. The server image contains every group
+The npm package registers all eight. The server image contains every group
 but `development`; each role picks from those. The server gets them from
 `SERVER_TOOL_GROUPS`, keyed by these names.
 
@@ -128,6 +129,32 @@ except to the folders of related records nested in the record's folder,
 which #202 covers. It
 comes last in `SERVER_TOOL_GROUPS`, so the tools existing roles see keep
 their order (§9).
+
+_Extended on 2026-11-28 (#94)._ `documents-download` gets a file from a
+record's SharePoint folder through Microsoft Graph, which needs Graph
+permissions on the app registration that an installation may not have. So
+it is registered only when asked for: on stdio with
+`DATAVERSE_DOCUMENTS_DOWNLOAD=true`, on the server for a role that lists the
+group. Without that its register function registers nothing, and no Graph
+token is requested. It has no list of entity sets: the record is read as the
+caller first, so the caller's Dataverse privileges decide. It is a group of
+its own, apart from listing a record's documents, because a role that may
+see which files exist may not be meant to read their content. stdio saves
+the file to disk; the server returns a `resource_link` and serves the file
+on `resources/read`, so only the server registers a resource, and the
+module that writes files is imported by `src/index.ts` alone. It comes after
+`documents-read`, last in `SERVER_TOOL_GROUPS`, for the same reason (§9).
+
+The tool and its two deliveries meet at one seam: the tool finds the file
+and runs every check, and a delivery the entry point passes in
+(`ToolDeps.documents`) decides what the result holds. The server's link is
+`dataverse-document:///{entity_set}/{id}/{path}`, with the path as one
+encoded segment. It names the record and the path, not a Graph item or an
+opaque token, so `resources/read` takes nothing from the link on trust: it
+reads the record as the caller and finds the file again, as the tool did. A
+client may send any URI, not only the ones this server handed out, and the
+read is safe all the same. Changing the form breaks links agents hold, so it
+is part of the contract like a tool's name.
 
 Solutions and dependency checks sit in `development` because they serve
 packaging customizations and preparing destructive schema changes. An agent
@@ -502,6 +529,27 @@ line is built:
   `DATAVERSE_CURSOR_KEY`, the key of `query_records`' cursors (#193,
   ADR-0002), is required, with the same minimum; it is a key of its own, so
   that changing one does not change the other's.
+- _Extended on 2026-11-28 (#94)._ `download_record_document`'s `path` names
+  people and their documents, so it is logged as a fingerprint only, like a
+  refused value. A successful call logs the file's `size`. The
+  `resources/read` that serves the file writes a line of its own with
+  `resource: "record-document"` instead of `tool`, the same fields as the
+  call, and the `size` it returned; a read from a role without the group
+  is `refused` with `check: "resource-not-in-role"`. Two outcomes are added:
+  `graph-error` with `error: {class, reason, status}`, and `document-error`
+  with `error: {class, reason}` for a record whose folder or file cannot be
+  found. Neither logs Graph's text, a URL or a file name. The counters
+  (`dataverseRequests`, `throttled`, `heldBack`, `retries`) stay Dataverse's:
+  Graph requests and Graph's throttling are not counted in them. A read's
+  line also gives `inFlightBytes`, the bytes of the reads budget
+  (`documents.maxBytesInFlight`) taken when it started, this read included,
+  and `rssBytes`, the process's resident memory once its result was ready
+  (the base64 included, the serialized response not yet): what a read
+  costs is seen where it happens, with no memory log of its own. A read the
+  budget has no room for is `refused` with `check: "document-budget"`. A
+  read holds its share until its HTTP response has been written out or
+  cancelled, not until its handler returns: the result stays in memory
+  until then.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps

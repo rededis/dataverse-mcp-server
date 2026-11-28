@@ -7,6 +7,7 @@ import {
   readServiceProtectionSettings,
 } from "./config.js";
 import { FetchExecutor } from "./executor.js";
+import { GRAPH_RESOURCE, GraphClient } from "./graph.js";
 import {
   type ServiceProtectionSettings,
   withServiceProtection,
@@ -101,5 +102,25 @@ export function createDataverseClient(
       new FetchExecutor(settings.requestTimeoutMs),
       settings.serviceProtection,
     ),
+  });
+}
+
+/**
+ * The Microsoft Graph client for record documents (#94): the same app
+ * registration and secret as Dataverse, with the Graph scope. Build it once,
+ * like the Dataverse client, for its token cache.
+ */
+export function createGraphClient(settings: DataverseSettings): GraphClient {
+  const auth = new DataverseAuth(
+    settings.tenantId,
+    settings.clientId,
+    settings.clientSecret,
+    GRAPH_RESOURCE,
+    { timeoutMs: settings.requestTimeoutMs },
+  );
+  return new GraphClient(auth, {
+    timeoutMs: settings.requestTimeoutMs,
+    maxAttempts: settings.serviceProtection.maxAttempts,
+    maxRetryWaitMs: settings.serviceProtection.maxRetryWaitMs,
   });
 }

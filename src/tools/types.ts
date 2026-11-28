@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../client.js";
 import type { PageSizeSettings } from "../config.js";
+import type { DocumentsDeps } from "./documents-download.js";
 import type { Permissions } from "./permissions.js";
 import type { EntitySetCatalog } from "./shared/paths.js";
 
@@ -15,6 +16,7 @@ export type ToolGroup =
   | "actions"
   | "functions"
   | "documents-read"
+  | "documents-download"
   | "development";
 
 export interface ToolDeps {
@@ -48,6 +50,11 @@ export interface ToolDeps {
    * reach an unbound function or action by its name.
    */
   entitySets?: EntitySetCatalog;
+  /**
+   * Graph and how a file is delivered, for download_record_document. Absent
+   * means the tool is not registered.
+   */
+  documents?: DocumentsDeps;
 }
 
 /**

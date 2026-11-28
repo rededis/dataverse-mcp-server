@@ -102,7 +102,8 @@ stdio package keeps `"*"`: it grants every table anyway.
 
 The server checks the `entity_set` of each data tool (`query_records`,
 `get_record`, `create_record`, `update_record`, `delete_record`,
-`list_record_documents`) against the
+`list_record_documents`, and `download_record_document`, which read the
+record first) against the
 metadata (`EntityDefinitions?$filter=EntitySetName eq '…'`, looked up as the
 application user, found names cached for the life of the process), so that a
 data tool cannot reach an unbound function or action by its name. There the

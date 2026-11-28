@@ -1,6 +1,7 @@
 import { registerActionTools } from "./actions.js";
 import { registerDataReadTools } from "./data-read.js";
 import { registerDataWriteTools } from "./data-write.js";
+import { registerDocumentsDownloadTools } from "./documents-download.js";
 import { registerDocumentsReadTools } from "./documents-read.js";
 import { registerFunctionTools } from "./functions.js";
 import { registerMetadataReadTools } from "./metadata-read.js";
@@ -26,4 +27,5 @@ export const SERVER_TOOL_GROUPS: Readonly<
   actions: registerActionTools,
   functions: registerFunctionTools,
   "documents-read": registerDocumentsReadTools,
+  "documents-download": registerDocumentsDownloadTools,
 };

@@ -32,6 +32,7 @@ const SUPPORT: Role = {
 // Every group, listed in reverse to show the role's order does not matter.
 const EVERYTHING: Role = {
   groups: [
+    "documents-download",
     "documents-read",
     "functions",
     "actions",

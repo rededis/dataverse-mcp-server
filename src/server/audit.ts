@@ -24,7 +24,9 @@ import {
   ExplainedDataverseError,
   RefusedError,
 } from "../errors.js";
+import { GraphError } from "../graph.js";
 import type { Listing, RequestObserver } from "../http.js";
+import { DocumentError } from "../tools/shared/documents.js";
 import { bareOperationName } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME, GUID, LOGICAL_NAME } from "../tools/shared/paths.js";
 
@@ -153,6 +155,10 @@ export function callFields(
     }
   }
   set("entitySet", ifShaped(args.entity_set, ENTITY_SET_NAME));
+  // A file's path names people and their documents: never logged as is.
+  if (tool === "download_record_document" && typeof args.path === "string") {
+    set("path", fingerprint(args.path, key));
+  }
   set("id", ifShaped(args.id, GUID));
   if (typeof args.select === "string") {
     const columns = args.select.split(",").map((c) => c.trim());
@@ -208,6 +214,22 @@ export function outcomeOf(
       outcome: "refused",
       check: error.check,
       ...(error.value !== undefined && { got: fingerprint(error.value, key) }),
+    };
+  }
+  if (error instanceof GraphError) {
+    return {
+      outcome: "graph-error",
+      error: {
+        class: "GraphError",
+        reason: error.reason,
+        ...(error.status !== undefined && { status: error.status }),
+      },
+    };
+  }
+  if (error instanceof DocumentError) {
+    return {
+      outcome: "document-error",
+      error: { class: "DocumentError", reason: error.reason },
     };
   }
   if (error instanceof DataverseError) {
@@ -307,6 +329,10 @@ export function resultFields(
     // carries no count.
     case "list_record_documents":
       return countOf(result, "files");
+    case "download_record_document": {
+      const size = (firstText(result) as Record<string, unknown>)?.size;
+      return typeof size === "number" ? { size } : {};
+    }
     default: {
       const records = lengthOf(firstText(result));
       return records === undefined ? {} : { records };
@@ -372,9 +398,35 @@ type Id = string | number | Fingerprint;
  * `tools/call` request the body's own id and tool name. A notification
  * carries no `call`, so it cannot fake a call's line.
  */
+/**
+ * What runs once a request's response has been written out, or the client
+ * went away: a document read gives its budget back then, not when its
+ * handler returns, since the response is held until it is written.
+ */
+export class AfterResponse {
+  private hooks: (() => void)[] = [];
+  private ran = false;
+
+  add(hook: () => void): void {
+    if (this.ran) hook();
+    else this.hooks.push(hook);
+  }
+
+  run(): void {
+    if (this.ran) return;
+    this.ran = true;
+    for (const hook of this.hooks.splice(0)) hook();
+  }
+}
+
 export interface RequestFacts {
   requestId?: Id;
   call?: { rpcId: Id; tool: string };
+  /**
+   * A `resources/read` with a record document's scheme, and whether its URI
+   * matches the template, so that a read no handler sees is logged too.
+   */
+  read?: { rpcId: Id; matched: boolean; afterResponse: AfterResponse };
 }
 
 const FACTS = "dataverse-mcp-server/request";

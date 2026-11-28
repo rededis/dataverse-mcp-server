@@ -6,7 +6,12 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { config } from "dotenv";
 import { STDIO_PAGE_SIZE } from "./config.js";
-import { createDataverseClient, readDataverseSettings } from "./dataverse.js";
+import {
+  createDataverseClient,
+  createGraphClient,
+  readDataverseSettings,
+} from "./dataverse.js";
+import { readDocumentDownloadSettings, saveToDisk } from "./document-files.js";
 import { registerSetupTool } from "./setup.js";
 import { registerAllTools } from "./tools/all.js";
 import { stdioPermissions } from "./tools/permissions.js";
@@ -28,10 +33,11 @@ if (existsSync(cwdEnvPath)) {
   );
 }
 
-const { settings, missing, invalid } = readDataverseSettings(
-  process.env,
-  STDIO_PAGE_SIZE,
-);
+const dataverse = readDataverseSettings(process.env, STDIO_PAGE_SIZE);
+const documents = readDocumentDownloadSettings(process.env);
+const { missing } = dataverse;
+const invalid = [...dataverse.invalid, ...documents.problems];
+const settings = invalid.length === 0 ? dataverse.settings : undefined;
 
 // Read version from package.json so it stays in sync with the npm release —
 // avoids reporting a stale MCP server version on every bump.
@@ -63,6 +69,8 @@ function chooseTools(): (server: McpServer) => void {
   // One process serves one client, so its cursors need no key from outside;
   // they end with the process.
   const cursorKey = newCursorKey();
+  const graph = documents.enabled ? createGraphClient(settings) : undefined;
+  const { maxBytes } = documents;
 
   return (server) =>
     registerAllTools(server, {
@@ -73,6 +81,13 @@ function chooseTools(): (server: McpServer) => void {
       cursorKey,
       permissions: stdioPermissions(allowDelete),
       deleteStubs: true,
+      ...(graph && {
+        documents: {
+          graph,
+          maxBytes,
+          delivery: saveToDisk(graph, maxBytes),
+        },
+      }),
     });
 }
 
