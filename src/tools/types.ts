@@ -14,6 +14,7 @@ export type ToolGroup =
   | "data-write"
   | "actions"
   | "functions"
+  | "documents-read"
   | "documents-download"
   | "development";
 

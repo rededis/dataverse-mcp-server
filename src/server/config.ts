@@ -56,6 +56,7 @@ const ROLE_GROUPS = [
   "data-write",
   "actions",
   "functions",
+  "documents-read",
   "documents-download",
 ] as const satisfies readonly ServerToolGroup[];
 

@@ -75,6 +75,7 @@ describe("tools/list", () => {
         "delete_record",
         "invoke_action",
         "invoke_function",
+        "list_record_documents",
         "list_solutions",
         "create_entity",
         "add_attribute",
@@ -93,7 +94,7 @@ describe("tools/list", () => {
   });
 
   // DATAVERSE_DOCUMENTS_DOWNLOAD=true: the tool with the stdio delivery,
-  // after the server groups and before the development tools.
+  // after the other server groups and before the development tools.
   it("adds download_record_document when documents download is on", async () => {
     const graph = {} as GraphClient;
     const tools = await fetchTools(false, {
@@ -103,7 +104,7 @@ describe("tools/list", () => {
     });
     const names = tools.map((t) => t.name);
     expect(names.indexOf("download_record_document")).toBe(
-      names.indexOf("invoke_function") + 1,
+      names.indexOf("list_record_documents") + 1,
     );
     const { name, description, inputSchema } = tools.find(
       (t) => t.name === "download_record_document",

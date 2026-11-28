@@ -31,6 +31,7 @@ const EXPECTED_GROUPS = {
   "data-write": ["create_record", "update_record", "delete_record"],
   actions: ["invoke_action"],
   functions: ["invoke_function"],
+  "documents-read": ["list_record_documents"],
   "documents-download": ["download_record_document"],
   development: [
     "list_solutions",
@@ -49,7 +50,7 @@ const EXPECTED_GROUPS = {
 };
 
 describe("tool groups", () => {
-  it("the server-safe groups are every group but development", () => {
+  it("the server-safe groups are exactly the non-development groups", () => {
     expect(Object.keys(SERVER_TOOL_GROUPS).sort()).toEqual(
       Object.keys(EXPECTED_GROUPS)
         .filter((g) => g !== "development")

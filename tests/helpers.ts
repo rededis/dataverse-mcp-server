@@ -48,6 +48,13 @@ export function createMockServer() {
 
 export const GUID = "11111111-1111-1111-1111-111111111111";
 
+/** The FetchXML in a `/<entity_set>?fetchXml=…` request path, decoded. */
+export function fetchXmlOf(path: string): string {
+  return new URLSearchParams(path.slice(path.indexOf("?") + 1)).get(
+    "fetchXml",
+  ) as string;
+}
+
 // What an entry point gives download_record_document, for tests that only
 // register it: neither Graph nor the delivery is called.
 export function documentsDeps(): DocumentsDeps {
