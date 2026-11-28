@@ -5,4 +5,5 @@
   echo "pre-commit: this checkout has no node_modules: run npm ci" >&2
   exit 1
 }
-npm run check
+# Only what is cheap; tests, builds and the rest run in CI (npm run check).
+npm run lint && npm run typecheck
