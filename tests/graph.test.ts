@@ -120,6 +120,60 @@ describe("GraphClient", () => {
     ]);
   });
 
+  // SharePoint may serve an Office file with the library's column values
+  // written into it, so a longer body is not an error.
+  it("accepts a file that arrives longer than Graph reported, within the limit", async () => {
+    const longer = new Uint8Array(CONTENT.byteLength + 10);
+    const graph = fakeGraph({ [STORAGE_URL]: () => new Response(longer) });
+    expect((await download(graph)).byteLength).toBe(longer.byteLength);
+  });
+
+  // A throttling wait longer than the request timeout: neither the metadata
+  // request's timeout nor the download's pause runs while it waits.
+  it("does not count a throttling wait against the timeouts", async () => {
+    let answered = 0;
+    const graph = new GraphClient(
+      { getToken: async () => "graph-token" },
+      {
+        timeoutMs: 30,
+        maxRetryWaitMs: 10_000,
+        // Each wait takes 80 ms, past the 30 ms timeout.
+        sleep: () => new Promise((resolve) => setTimeout(resolve, 80)),
+        fetch: (async (input: string | URL | Request) => {
+          const url = String(input);
+          if (url === STORAGE_URL) {
+            return answered++ < 2
+              ? new Response(null, {
+                  status: 429,
+                  headers: { "Retry-After": "0" },
+                })
+              : new Response(CONTENT);
+          }
+          if (url === CONTENT_URL) {
+            return new Response(null, {
+              status: 302,
+              headers: { Location: STORAGE_URL },
+            });
+          }
+          return answered++ < 4
+            ? new Response(null, { status: 429 })
+            : Response.json({ ok: true });
+        }) as typeof fetch,
+      },
+    );
+    expect(await download(graph)).toEqual(CONTENT);
+    expect(await graph.get("/sites/x")).toEqual({ ok: true });
+  });
+
+  it("does not follow a next link off Graph v1.0, nor quote it", async () => {
+    const graph = fakeGraph();
+    const error = await graph
+      .get("https://elsewhere.example/v1.0/sites/secret-site-id")
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GraphError);
+    expect((error as Error).message).not.toContain("secret-site-id");
+  });
+
   it("fails a file that arrives shorter than Graph reported", async () => {
     const graph = fakeGraph({
       [STORAGE_URL]: () => new Response(CONTENT.slice(0, 100)),

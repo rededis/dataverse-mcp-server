@@ -9,6 +9,7 @@ import type { ServerContext } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../../client.js";
 import { RefusedError } from "../../errors.js";
 import { type GraphClient, GraphError } from "../../graph.js";
+import { escapeODataString } from "./odata.js";
 import {
   assertEntitySetName,
   assertRecordId,
@@ -122,7 +123,7 @@ export interface LocateDeps {
    * caller, a location the caller may not see would let the path through.
    * Defaults to `client`, which on stdio is the application user anyway.
    */
-  lookupClient?: DataverseClient;
+  applicationClient?: DataverseClient;
   entitySets?: EntitySetCatalog;
   graph: GraphClient;
   maxBytes: number;
@@ -279,8 +280,10 @@ async function assertNotOtherRecordFolder(
   segments: readonly string[],
 ): Promise<void> {
   if (segments.length < 2) return;
-  // Inactive ones too: a deactivated location's folder is still there.
-  const filter = `${PARENT} eq ${folder.locationId}`;
+  // Inactive ones too: a deactivated location's folder is still there. The
+  // name is in the filter, so one page always holds the answer; Dataverse
+  // compares it case-insensitively, as SharePoint names folders.
+  const filter = `${PARENT} eq ${folder.locationId} and relativeurl eq '${escapeODataString(segments[0] ?? "")}'`;
   const children = (await client.get(
     `/sharepointdocumentlocations?$select=relativeurl&$filter=${encodeURIComponent(filter)}`,
   )) as { value?: { relativeurl?: string | null }[] };
@@ -466,7 +469,7 @@ export async function findRecordDocument(
     request.id,
   );
   await assertNotOtherRecordFolder(
-    deps.lookupClient ?? deps.client,
+    deps.applicationClient ?? deps.client,
     folder,
     segments,
   );

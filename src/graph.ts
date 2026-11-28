@@ -77,10 +77,16 @@ interface Exchange {
   path: string;
   authorized: boolean;
   redirect: RequestRedirect;
-  signal: AbortSignal;
+  /** The signal of one attempt, built for each send. */
+  signal(): AbortSignal;
   /** Aborts when the client cancels; tells a cancel from a timeout. */
   cancel?: AbortSignal;
+  /** Called before and after a throttling wait, which no timeout covers. */
+  waiting?(): void;
+  waited?(): void;
 }
+
+const NEVER = new AbortController().signal;
 
 export class GraphClient {
   private timeoutMs: number;
@@ -109,15 +115,22 @@ export class GraphClient {
       ? path.slice(GRAPH_BASE.length)
       : path;
     if (!relative.startsWith("/")) {
-      throw new Error(`Graph paths start with '/': ${path}`);
+      // A next link elsewhere than Graph v1.0; it is not followed, nor
+      // quoted: it holds the site id.
+      throw new GraphError(
+        "status",
+        "Microsoft Graph returned a link to another host or API version",
+      );
     }
-    const timeout = AbortSignal.timeout(this.timeoutMs);
     const exchange: Exchange = {
       url: `${GRAPH_BASE}${relative}`,
       path: relative,
       authorized: true,
       redirect: "follow",
-      signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
+      signal: () => {
+        const timeout = AbortSignal.timeout(this.timeoutMs);
+        return cancel ? AbortSignal.any([timeout, cancel]) : timeout;
+      },
       ...(cancel && { cancel }),
     };
     const response = await this.send(exchange);
@@ -157,8 +170,10 @@ export class GraphClient {
       : idle.signal;
     const base = {
       path,
-      signal,
+      signal: () => signal,
       ...(options.signal && { cancel: options.signal }),
+      waiting: () => idle.stop(),
+      waited: () => idle.touch(),
     };
     try {
       let response = await this.send({
@@ -219,7 +234,7 @@ export class GraphClient {
         // the last chunk.
         await reader.cancel().catch(() => {});
       }
-      if (total !== options.expectedBytes) {
+      if (total < options.expectedBytes) {
         throw new GraphError(
           "truncated",
           `The file arrived incomplete: ${total} of ${options.expectedBytes} bytes. Try again.`,
@@ -237,12 +252,13 @@ export class GraphClient {
       const headers: Record<string, string> = exchange.authorized
         ? { Authorization: `Bearer ${await this.auth.getToken()}` }
         : {};
+      const signal = exchange.signal();
       const response = await this.step(exchange, () =>
         this.fetch(exchange.url, {
           method: "GET",
           headers,
           redirect: exchange.redirect,
-          signal: exchange.signal,
+          signal,
         }),
       );
       if (!THROTTLED.has(response.status)) return response;
@@ -257,7 +273,12 @@ export class GraphClient {
           response.status,
         );
       }
-      await this.step(exchange, () => this.sleep(waitMs, exchange.signal));
+      // Only a cancel ends the wait early: no timeout runs while waiting.
+      exchange.waiting?.();
+      await this.step(exchange, () =>
+        this.sleep(waitMs, exchange.cancel ?? NEVER),
+      );
+      exchange.waited?.();
     }
   }
 

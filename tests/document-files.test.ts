@@ -98,6 +98,10 @@ describe("safeFileName", () => {
     expect(safeFileName(`${"a".repeat(300)}.pdf`)).toBe(
       `${"a".repeat(196)}.pdf`,
     );
+    // A cut that ends the stem with a space or a dot drops them.
+    expect(safeFileName(`${"a".repeat(195)} .....pdf`)).toBe(
+      `${"a".repeat(195)}.pdf`,
+    );
   });
 });
 

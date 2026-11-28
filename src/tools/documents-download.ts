@@ -30,7 +30,7 @@ export interface DocumentDelivery {
 export interface DocumentsDeps {
   graph: GraphClient;
   /** See LocateDeps: the server passes the application user's client. */
-  lookupClient?: DataverseClient;
+  applicationClient?: DataverseClient;
   /** Files above this size are refused before their content is read. */
   maxBytes: number;
   delivery: DocumentDelivery;
@@ -56,19 +56,19 @@ export function registerDocumentsDownloadTools(
   // Only when the entry point enabled it: it needs Graph permissions that an
   // installation may not have (DATAVERSE_DOCUMENTS_DOWNLOAD, a role's group).
   if (!documents) return;
-  const { graph, maxBytes, delivery, lookupClient } = documents;
+  const { graph, maxBytes, delivery, applicationClient } = documents;
 
   server.registerTool(
     "download_record_document",
     {
-      description: `Get one file from the SharePoint folder of a Dataverse record (document management), by its path inside that folder. The folder is the one the record's document location in Dataverse points to; no other folder or file can be reached. ${delivery.returns} Read-only: nothing in SharePoint changes. The record is read first, so a caller who cannot read it gets an error and no file; SharePoint's own permissions are not applied. A table without document management, a record with no folder or one nested in another record's folder, a path with a '.' or '..' segment, an empty segment, a backslash, a colon, a control character or an encoded separator, a path into the folder of another record, a missing file and a file above ${maxBytes} bytes are errors. To find the paths, use list_record_documents.`,
+      description: `Get one file from the SharePoint folder of a Dataverse record (document management), by its path inside that folder. The folder is the one the record's document location in Dataverse points to; no other folder or file can be reached. ${delivery.returns} Read-only: nothing in SharePoint changes. The record is read first, so a caller who cannot read it gets an error and no file; SharePoint's own permissions are not applied. A table without document management, a record with no folder or one nested in another record's folder, a path with a '.' or '..' segment, an empty segment, a backslash, a colon, a control character or an encoded separator, a path into the folder of another record, a missing file, a file above ${maxBytes} bytes, and a download that arrives incomplete or stops sending are errors. To find the paths, use list_record_documents.`,
       inputSchema: DOWNLOAD_RECORD_DOCUMENT_INPUT,
     },
     async (request, ctx) => {
       const document = await findRecordDocument(
         {
           client,
-          ...(lookupClient && { lookupClient }),
+          ...(applicationClient && { applicationClient }),
           entitySets,
           graph,
           maxBytes,

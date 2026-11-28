@@ -261,9 +261,13 @@ describe("findRecordDocument", () => {
       reason: "other-record-folder",
     });
     expect(graphRequests).toEqual([]);
-    // Active or not: a deactivated location's folder is still there.
-    const children = dataverse.find((r) => r.step === "children");
-    expect(decodeURIComponent(children?.path ?? "")).not.toContain("statecode");
+    // Active or not: a deactivated location's folder is still there. The
+    // name is in the filter, so one page holds the answer.
+    const children = decodeURIComponent(
+      dataverse.find((r) => r.step === "children")?.path ?? "",
+    );
+    expect(children).not.toContain("statecode");
+    expect(children).toContain(`relativeurl eq '${SUBFOLDER}'`);
   });
 
   // Read as the caller, a location the caller may not see would let the
@@ -273,7 +277,7 @@ describe("findRecordDocument", () => {
     const app: { step: string; path: string }[] = [];
     const deps = {
       client: fakeDataverse({}, caller),
-      lookupClient: fakeDataverse(
+      applicationClient: fakeDataverse(
         { children: { value: [{ relativeurl: SUBFOLDER }] } },
         app,
       ),

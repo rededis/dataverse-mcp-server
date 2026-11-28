@@ -76,6 +76,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     const facts = requestFactsOf(ctx.authInfo);
     const metrics = new CallMetrics();
     const observed = client.observed(metrics.data);
+    // The application user, for the call's own lookups: whether a table
+    // exists, and the document check that only refuses (LocateDeps).
+    const lookups = client.observed(metrics.lookups);
     const toolDeps: ToolDeps = {
       client: caller.actAs
         ? observed.onBehalfOf({ name: caller.name, objectId: caller.actAs })
@@ -86,16 +89,12 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       // Looked up as the application user: whether a table exists is not a
       // question of the caller's privileges. The lookup is the call's own
       // request, and its rows are not the call's records.
-      entitySets: new EntitySetCatalog(
-        client.observed(metrics.lookups),
-        knownEntitySets,
-      ),
+      entitySets: new EntitySetCatalog(lookups, knownEntitySets),
       ...(documents && {
         documents: {
           ...documents,
           delivery: linkDelivery,
-          // Only refuses (LocateDeps), so it is the call's own lookup.
-          lookupClient: client.observed(metrics.lookups),
+          applicationClient: lookups,
         },
       }),
     };
@@ -200,7 +199,7 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
           const { result, size } = await readDocumentResource(
             {
               client: toolDeps.client,
-              lookupClient: client.observed(metrics.lookups),
+              applicationClient: lookups,
               entitySets: toolDeps.entitySets,
               graph: readDeps.graph,
               maxBytes: readDeps.maxBytes,

@@ -80,7 +80,8 @@ export function safeFileName(name: string): string {
     while (Buffer.byteLength(characters.join("") + keep) > MAX_NAME_BYTES) {
       characters.pop();
     }
-    safe = characters.join("") + keep;
+    // The cut may end the stem with a space or a dot, which Windows drops.
+    safe = characters.join("").replace(/[\s.]+$/, "") + keep;
   }
   return safe;
 }
@@ -158,7 +159,13 @@ export function saveToDisk(
         await handle.close();
       } catch (err) {
         await handle.close().catch(() => {});
-        await unlink(path).catch(() => {});
+        const removed = await unlink(path).then(
+          () => true,
+          () => false,
+        );
+        if (!removed && err instanceof Error) {
+          err.message += ` The incomplete file could not be removed: ${path}`;
+        }
         throw err;
       }
       return {
