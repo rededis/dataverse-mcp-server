@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 import { DataverseApiError } from "../src/errors.js";
+import type { GraphClient } from "../src/graph.js";
+import type { DocumentsDeps } from "../src/tools/documents-download.js";
 import { stdioPermissions } from "../src/tools/permissions.js";
 import type { ToolDeps, ToolRegistrar } from "../src/tools/types.js";
 
@@ -45,6 +47,19 @@ export function createMockServer() {
 }
 
 export const GUID = "11111111-1111-1111-1111-111111111111";
+
+// What an entry point gives download_record_document, for tests that only
+// register it: neither Graph nor the delivery is called.
+export function documentsDeps(): DocumentsDeps {
+  return {
+    graph: {} as GraphClient,
+    maxBytes: 25 * 1024 * 1024,
+    delivery: {
+      returns: "Returns what the test delivery returns.",
+      deliver: async () => ({ content: [] }),
+    },
+  };
+}
 
 // What DataverseClient throws when Dataverse answers 404.
 export function notFound(body = "not found") {

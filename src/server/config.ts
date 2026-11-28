@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readWholeNumber } from "../config.js";
 import type { Permissions } from "../tools/permissions.js";
 import type { ServerToolGroup } from "../tools/server-groups.js";
+import { MAX_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { OPERATION_NAME } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME } from "../tools/shared/paths.js";
 
@@ -32,10 +33,17 @@ export interface Role {
   permissions: Permissions;
 }
 
+/** Settings of download_record_document (#94). */
+interface DocumentsConfig {
+  /** Files above this size are refused; DEFAULT_DOCUMENT_MAX_BYTES when absent. */
+  maxBytes?: number;
+}
+
 /** The server's JSON config file. Changes apply on restart. */
 export interface ServerConfig {
   roles: Record<string, Role>;
   tokens: TokenEntry[];
+  documents?: DocumentsConfig;
 }
 
 // Kept in step with SERVER_TOOL_GROUPS: a name that is not a server group is
@@ -48,6 +56,7 @@ const ROLE_GROUPS = [
   "data-write",
   "actions",
   "functions",
+  "documents-download",
 ] as const satisfies readonly ServerToolGroup[];
 
 // Allowlist entries have the shapes the tools accept, so a name that could
@@ -108,9 +117,24 @@ const TOKEN = z.strictObject({
     .optional(),
 });
 
+const DOCUMENTS = z.strictObject({
+  maxBytes: z
+    .int(`expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`)
+    .min(
+      1,
+      `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`,
+    )
+    .max(
+      MAX_DOCUMENT_MAX_BYTES,
+      `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`,
+    )
+    .optional(),
+});
+
 const CONFIG = z.strictObject({
   roles: z.record(z.string(), ROLE),
   tokens: z.array(TOKEN).min(1, "at least one token is required"),
+  documents: DOCUMENTS.optional(),
 });
 
 type RoleInput = z.infer<typeof ROLE>;
@@ -209,8 +233,16 @@ export function readServerConfig(
     };
   }
 
-  const { roles, tokens } = parsed.data;
+  const { roles, tokens, documents } = parsed.data;
+  const downloads = Object.values(roles).some((role) =>
+    role.groups.includes("documents-download"),
+  );
   const problems = [
+    ...(documents && !downloads
+      ? [
+          'documents: has no effect without the "documents-download" group in a role',
+        ]
+      : []),
     ...Object.entries(roles).flatMap(([name, role]) =>
       roleProblems(name, role),
     ),
@@ -237,6 +269,7 @@ export function readServerConfig(
         Object.entries(roles).map(([name, role]) => [name, toRole(role)]),
       ),
       tokens,
+      ...(documents && { documents }),
     },
   };
 }

@@ -43,7 +43,7 @@ flag that a misconfiguration could flip.
 *Mechanism* (#72):
 
 - The server entry point takes its tools from `src/tools/server-groups.ts`
-  (`SERVER_TOOL_GROUPS`, the five server-safe groups). Nothing reachable from
+  (`SERVER_TOOL_GROUPS`, the server-safe groups: all but `development`). Nothing reachable from
   it imports `development/`.
 - `development/` has exactly one importer, `src/tools/all.ts`
   (`registerAllTools`: every group, development included), and `all.ts` has
@@ -111,11 +111,26 @@ configuration (#72, #77):
 | `data-write` | `create_record`, `update_record`, `delete_record` |
 | `actions` | `invoke_action` |
 | `functions` | `invoke_function` |
+| `documents-download` | `download_record_document` |
 | `development` | `list_solutions`, `get_attribute_dependencies`, `create_entity`, `add_attribute`, `update_attribute`, `delete_attribute`, `create_relationship`, `add_entity_key`, `delete_entity_key`, `add_picklist_option`, `update_picklist_option`, `delete_picklist_option` |
 
-The npm package registers all six. The server image contains the first five;
+The npm package registers all seven. The server image contains the first six;
 each role picks from those. The server gets them from `SERVER_TOOL_GROUPS`,
 keyed by these names.
+
+_Extended on 2026-11-28 (#94)._ `documents-download` gets a file from a
+record's SharePoint folder through Microsoft Graph, which needs Graph
+permissions on the app registration that an installation may not have. So
+it is registered only when asked for: on stdio with
+`DATAVERSE_DOCUMENTS_DOWNLOAD=true`, on the server for a role that lists the
+group. Without that its register function registers nothing, and no Graph
+token is requested. It has no list of entity sets: the record is read as the
+caller first, so the caller's Dataverse privileges decide. It is a group of
+its own, apart from listing a record's documents, because a role that may
+see which files exist may not be meant to read their content. stdio saves
+the file to disk; the server returns a `resource_link` and serves the file
+on `resources/read`, so only the server registers a resource, and the
+module that writes files is imported by `src/index.ts` alone.
 
 Solutions and dependency checks sit in `development` because they serve
 packaging customizations and preparing destructive schema changes. An agent
@@ -482,6 +497,16 @@ line is built:
 - `DATAVERSE_AUDIT_KEY` is optional; set, it must be at least 32 characters,
   or the server does not start. A short key could be found by trying keys
   against a known value. Changing the key ends matching against older lines.
+- _Extended on 2026-11-28 (#94)._ `download_record_document`'s `path` names
+  people and their documents, so it is logged as a fingerprint only, like a
+  refused value. A successful call logs the file's `size`. The
+  `resources/read` that serves the file writes a line of its own with
+  `resource: "record-document"` instead of `tool`, the same fields as the
+  call, and the `size` it returned; a read from a role without the group
+  is `refused` with `check: "resource-not-in-role"`. Two outcomes are added:
+  `graph-error` with `error: {class, reason, status}`, and `document-error`
+  with `error: {class, reason}` for a record whose folder or file cannot be
+  found. Neither logs Graph's text, a URL or a file name.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps

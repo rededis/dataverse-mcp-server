@@ -149,8 +149,12 @@ export function createServerApp(options: ServerAppOptions): ServerApp {
       return bearerAuthChallengeResponse(error);
     }
 
-    const { forward, parsedBody, call } = await readCall(request, audit);
-    const facts: RequestFacts = { ...withRequestId, ...(call && { call }) };
+    const { forward, parsedBody, call, read } = await readCall(request, audit);
+    const facts: RequestFacts = {
+      ...withRequestId,
+      ...(call && { call }),
+      ...(read && { read }),
+    };
     return handler.fetch(forward, {
       authInfo: withRequestFacts(authInfo, facts),
       ...(parsedBody !== undefined && { parsedBody }),
@@ -173,6 +177,7 @@ async function readCall(
   forward: Request;
   parsedBody?: unknown;
   call?: RequestFacts["call"];
+  read?: RequestFacts["read"];
 }> {
   if (
     request.method !== "POST" ||
@@ -196,5 +201,17 @@ async function readCall(
     typeof parsedBody.params?.name === "string"
       ? { rpcId: audit.id(parsedBody.id), tool: parsedBody.params.name }
       : undefined;
-  return { forward: request, parsedBody, ...(call && { call }) };
+  const read =
+    isJSONRPCRequest(parsedBody) &&
+    parsedBody.method === "resources/read" &&
+    typeof parsedBody.params?.uri === "string" &&
+    parsedBody.params.uri.startsWith("dataverse-document:")
+      ? { rpcId: audit.id(parsedBody.id) }
+      : undefined;
+  return {
+    forward: request,
+    parsedBody,
+    ...(call && { call }),
+    ...(read && { read }),
+  };
 }

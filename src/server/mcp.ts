@@ -5,6 +5,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../client.js";
+import type { GraphClient } from "../graph.js";
 import {
   SERVER_TOOL_GROUPS,
   type ServerToolGroup,
@@ -20,6 +21,12 @@ import {
   requestFactsOf,
   resultFields,
 } from "./audit.js";
+import {
+  documentRequestOf,
+  linkDelivery,
+  readDocumentResource,
+  registerDocumentResource,
+} from "./documents.js";
 import { callerOf } from "./tokens.js";
 
 export interface ServerFactoryDeps
@@ -28,6 +35,8 @@ export interface ServerFactoryDeps
   client: DataverseClient;
   version: string;
   audit: AuditLog;
+  /** Graph and the size limit, when a role has the documents-download group. */
+  documents?: { graph: GraphClient; maxBytes: number };
 }
 
 // A tool name as MCP allows it; anything else in the body is fingerprinted.
@@ -56,7 +65,8 @@ type ToolHandler = (
  * default cache hint (`cacheScope: "private"`) allows for.
  */
 export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
-  const { client, version, entityPrefix, solutionName, audit } = deps;
+  const { client, version, entityPrefix, solutionName, audit, documents } =
+    deps;
   // The entity sets found so far, shared by every request's catalog.
   const knownEntitySets = new Set<string>();
   const groups = Object.keys(SERVER_TOOL_GROUPS) as ServerToolGroup[];
@@ -80,6 +90,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
         client.observed(metrics.lookups),
         knownEntitySets,
       ),
+      ...(documents && {
+        documents: { ...documents, delivery: linkDelivery },
+      }),
     };
     const who = {
       token: caller.name,
@@ -146,6 +159,73 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       if (caller.role.groups.includes(group)) {
         SERVER_TOOL_GROUPS[group](registrar, toolDeps);
       }
+    }
+
+    // The file behind download_record_document's link. The audit wrapper
+    // covers only tools, so the read writes its own line, with the tool's
+    // fields: it is the second half of the same call.
+    const readsDocuments =
+      documents !== undefined &&
+      caller.role.groups.includes("documents-download");
+    if (documents && readsDocuments) {
+      registerDocumentResource(server, async (uri, variables, readCtx) => {
+        const start = new Date();
+        const end = audit.begin();
+        let fields: Record<string, unknown> = {};
+        const line = (ending: Record<string, unknown>) =>
+          audit.write(
+            {
+              durationMs: Date.now() - start.getTime(),
+              rpcId: audit.id(readCtx.mcpReq.id),
+              ...who,
+              resource: "record-document",
+              ...fields,
+              ...ending,
+              ...metrics.summary(),
+            },
+            start,
+          );
+        try {
+          const request = documentRequestOf(variables);
+          fields = callFields(
+            "download_record_document",
+            { ...request },
+            audit.key,
+          );
+          const { result, size } = await readDocumentResource(
+            {
+              client: toolDeps.client,
+              entitySets: toolDeps.entitySets,
+              graph: documents.graph,
+              maxBytes: documents.maxBytes,
+              signal: readCtx.mcpReq.signal,
+            },
+            uri,
+            request,
+            readCtx,
+          );
+          line({ outcome: "ok", size });
+          return result;
+        } catch (error) {
+          line(outcomeOf(error, audit.key));
+          throw error;
+        } finally {
+          end();
+        }
+      });
+    }
+
+    // A read of a document from a role without the group: no resource is
+    // registered, and the SDK refuses it before any handler runs.
+    if (facts.read && !readsDocuments) {
+      audit.write({
+        durationMs: 0,
+        rpcId: facts.read.rpcId,
+        ...who,
+        resource: "record-document",
+        outcome: "refused",
+        check: "resource-not-in-role",
+      });
     }
 
     // A call to a tool the role does not have: the SDK answers "not found"

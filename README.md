@@ -126,6 +126,29 @@ invoke_action({ name: "QualifyLead", entity_set: "leads", id: "<guid>",
 
 > ⚠️ `invoke_action` can perform arbitrary mutating operations. It is currently **ungated** by design; capability-based access control (a safe-by-default policy gating writes/actions) is tracked separately in [#45 / #46](https://github.com/rededis/dataverse-mcp-server/issues/45). `invoke_function` is read-only.
 
+### Record documents (SharePoint)
+| Tool | Description |
+|------|-------------|
+| `download_record_document` | Get one file from a record's SharePoint folder by its path inside that folder (off unless enabled, see below) |
+
+Dataverse keeps the documents of a record in SharePoint, and knows only where the record's folder is. `download_record_document` finds that folder from the record's document location in Dataverse, and gets the file through Microsoft Graph, with the same app registration. The agent names a file only by its path inside the folder (`Contracts/offer.pdf`); it cannot name a site, a library, a URL or another folder. The file's content never appears in the tool's result or in a log:
+
+- **stdio** saves the file in the system's temporary folder, under `dataverse-mcp-server/` (the folder is `0700`, the file `0600`), and returns its absolute path, size and MIME type. An existing file is never overwritten: the new one gets ` (1)`, ` (2)`, … before its extension. Compressed files are saved as they are. Move a file elsewhere if you need to keep it.
+- **The HTTP server** returns a `resource_link`. Reading it with `resources/read` checks the record and the file again and returns the file as one base64 blob, with progress notifications; nothing is written to disk. Claude.ai does not document support for following such a link from a tool result.
+
+What is checked:
+
+- The record is read first, as the caller (with `actAs`, as that Dataverse user), and so are its document locations. A caller who cannot read the record gets an error and no file. **SharePoint's own permissions are not applied**: the file is read with the app registration's Graph permission, so anyone who may read the record may read its files.
+- A table without document management, a record with no folder or with more than one, and a location that is not a folder in a document library of a SharePoint site are errors that name the case.
+- A path with `..`, `.`, an empty segment, a backslash, a colon, a control character or an encoded separator is refused before any request, and an item Graph places outside the record's folder is never returned.
+- A file above the size limit (25 MiB by default) is refused before its content is read.
+- The server uses only `GET` on Graph: it has no way to upload, change or delete anything in SharePoint.
+
+To enable it:
+
+1. Give the app registration a Graph **application** permission. Recommended: **Sites.Selected** with a `read` grant on the SharePoint site that holds the documents (the one in the Dataverse document management settings). Admin consent is needed for the permission, and the grant is made by a SharePoint administrator, e.g. `POST https://graph.microsoft.com/v1.0/sites/{site-id}/permissions` with `{"roles": ["read"], "grantedToIdentities": [{"application": {"id": "<client id>", "displayName": "<name>"}}]}`, or `Grant-PnPAzureADAppSitePermission -Permissions Read`. The broader alternative is **Sites.Read.All**, which reads every site of the tenant. Never grant write: the server needs none.
+2. stdio: set `DATAVERSE_DOCUMENTS_DOWNLOAD=true`, and optionally `DATAVERSE_DOCUMENT_MAX_BYTES`. The HTTP server: add `documents-download` to a role's `groups`, and optionally set the limit in the config file as `"documents": { "maxBytes": 26214400 }` (1 byte to 1 GiB). The server holds a file in memory while it serves it, about a third larger as base64, so keep the limit to what its memory allows.
+
 ## Quick start (no clone)
 
 Add to `.mcp.json` in your project root:
@@ -161,7 +184,11 @@ DATAVERSE_MAX_QUEUE_LENGTH=100            # optional, requests that may wait for
 DATAVERSE_MAX_QUEUE_WAIT_MS=10000         # optional, longest wait for a free slot in ms (default 10000, max 120000)
 DATAVERSE_MAX_ATTEMPTS=3                  # optional, times a throttled request is sent, the first try included (default 3, 1 to 10)
 DATAVERSE_MAX_RETRY_WAIT_MS=15000         # optional, longest wait on throttling per request in ms (default 15000, max 120000)
+DATAVERSE_DOCUMENTS_DOWNLOAD=true         # optional, register download_record_document (needs a Graph permission, see Record documents)
+DATAVERSE_DOCUMENT_MAX_BYTES=26214400     # optional, largest file download_record_document gets, in bytes (default 26214400 = 25 MiB, max 1 GiB)
 ```
+
+The Graph requests of `download_record_document` use `DATAVERSE_REQUEST_TIMEOUT_MS`, `DATAVERSE_MAX_ATTEMPTS` and `DATAVERSE_MAX_RETRY_WAIT_MS` too; a file's download may take up to 2 minutes.
 
 `DATAVERSE_REQUEST_TIMEOUT_MS` bounds how long a tool call waits for Dataverse. Dataverse itself cancels any operation after 2 minutes, hence the maximum. Schema changes such as `create_entity` with many columns can take longer than the 30-second default. When that happens the tool reports a timeout, but Dataverse still finishes the change, so check before retrying, or raise the value.
 
@@ -182,6 +209,7 @@ The concurrency limit alone does not prevent throttling, since Dataverse also li
 2. Add API permission: **Dynamics CRM > user_impersonation** (or Application permissions)
 3. Create a client secret
 4. Grant the app a security role in Dataverse (e.g. System Administrator for full access)
+5. Optional, for `download_record_document`: a Microsoft Graph application permission, read-only (see [Record documents](#record-documents-sharepoint))
 
 ### Build
 

@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
-import { createDataverseClient, readDataverseSettings } from "../dataverse.js";
+import {
+  createDataverseClient,
+  createGraphClient,
+  readDataverseSettings,
+} from "../dataverse.js";
+import { DEFAULT_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { createServerApp, MCP_PATH } from "./app.js";
 import { AuditLog, JsonLinesAuditLogger } from "./audit.js";
 import {
@@ -80,6 +85,18 @@ process.stdout.on("error", (error) => {
 const audit = new AuditLog(logger, listen.settings.auditKey);
 
 const { entityPrefix, solutionName } = dataverse.settings;
+// Graph only when a role may download documents: an installation without
+// Graph permissions never asks Entra for a Graph token.
+const downloads = Object.values(serverConfig.config.roles).some((role) =>
+  role.groups.includes("documents-download"),
+);
+const documents = downloads
+  ? {
+      graph: createGraphClient(dataverse.settings),
+      maxBytes:
+        serverConfig.config.documents?.maxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES,
+    }
+  : undefined;
 const app = createServerApp({
   verifier: new ConfigTokenVerifier(serverConfig.config),
   createServer: createServerFactory({
@@ -88,6 +105,7 @@ const app = createServerApp({
     solutionName,
     version,
     audit,
+    ...(documents && { documents }),
   }),
   audit,
   onerror: logError,

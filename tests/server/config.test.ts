@@ -398,6 +398,47 @@ describe("readServerConfig: roles", () => {
   });
 });
 
+describe("readServerConfig: documents", () => {
+  const downloader = { groups: ["data-read", "documents-download"] };
+  const withDocuments = (
+    documents: unknown,
+    role: Record<string, unknown> = downloader,
+  ) =>
+    JSON.stringify({
+      roles: { downloader: role },
+      tokens: [{ name: "agent", sha256: sha256("a"), role: "downloader" }],
+      ...(documents !== undefined && { documents }),
+    });
+
+  it("reads the size limit, and leaves it unset when absent", () => {
+    expect(
+      readServerConfig(withDocuments({ maxBytes: 1_048_576 })),
+    ).toMatchObject({
+      ok: true,
+      config: { documents: { maxBytes: 1_048_576 } },
+    });
+    const without = readServerConfig(withDocuments(undefined));
+    expect(without.ok && without.config.documents).toBe(undefined);
+  });
+
+  it.each([
+    ["zero", { maxBytes: 0 }, /whole number of bytes/],
+    ["a fraction", { maxBytes: 1.5 }, /whole number of bytes/],
+    ["above 1 GiB", { maxBytes: 2 ** 31 }, /whole number of bytes/],
+    ["an unknown key", { maxSize: 10 }, /Unrecognized key: "maxSize"/],
+  ])("rejects %s", (_, documents, problem) => {
+    expect(problemsOf(withDocuments(documents))).toMatch(problem);
+  });
+
+  it("rejects a limit no role can use", () => {
+    expect(
+      problemsOf(withDocuments({ maxBytes: 10 }, { groups: ["data-read"] })),
+    ).toMatch(
+      /documents: has no effect without the "documents-download" group/,
+    );
+  });
+});
+
 describe("expiredTokens", () => {
   it("names the tokens whose expiry has passed", () => {
     const now = Date.parse("2026-10-08T12:00:00Z");

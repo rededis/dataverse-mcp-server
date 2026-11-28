@@ -31,8 +31,38 @@ describe("readDataverseSettings", () => {
         allowDelete: true,
         requestTimeoutMs: 5000,
         serviceProtection: { maxConcurrency: 4 },
+        documentsDownload: false,
       },
     });
+  });
+
+  it("reads the document download settings", () => {
+    const result = readDataverseSettings({
+      ...REQUIRED,
+      DATAVERSE_DOCUMENTS_DOWNLOAD: "true",
+      DATAVERSE_DOCUMENT_MAX_BYTES: "1048576",
+    });
+    expect(result.settings).toMatchObject({
+      documentsDownload: true,
+      documentMaxBytes: 1_048_576,
+    });
+    expect(
+      readDataverseSettings({ ...REQUIRED, DATAVERSE_DOCUMENTS_DOWNLOAD: "1" })
+        .settings?.documentsDownload,
+    ).toBe(false);
+  });
+
+  it("refuses a document size limit that is not a whole number in range", () => {
+    for (const value of ["0", "25MB", "2000000000"]) {
+      const result = readDataverseSettings({
+        ...REQUIRED,
+        DATAVERSE_DOCUMENT_MAX_BYTES: value,
+      });
+      expect(result.settings).toBeUndefined();
+      expect(result.invalid).toEqual([
+        expect.stringContaining(`DATAVERSE_DOCUMENT_MAX_BYTES=${value}`),
+      ]);
+    }
   });
 
   it("treats empty optional settings as unset", () => {

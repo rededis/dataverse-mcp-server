@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `download_record_document`: gets one file from a record's SharePoint folder by its path inside that folder, through Microsoft Graph with the same app registration, and saves it in the system's temporary folder under `dataverse-mcp-server/` (folder `0700`, file `0600`, an existing file is never overwritten); the result gives the path, size and MIME type, never the content. The folder comes from the record's document location in Dataverse, the record is read first, and Graph is used read-only. Off unless `DATAVERSE_DOCUMENTS_DOWNLOAD=true`; it needs a read-only Graph application permission (`Sites.Selected` with a read grant on the documents site is recommended). SharePoint's own permissions are not applied. Files above `DATAVERSE_DOCUMENT_MAX_BYTES` (default 25 MiB) are refused before their content is read (#94).
+
 ### Changed
 
 - The `query_records` description says that a filter with too many conditions across relationships is an error, and to use `Microsoft.Dynamics.CRM.In(...)` for a long list of ids (#47).

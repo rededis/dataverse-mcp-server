@@ -23,7 +23,9 @@ import {
   DataverseTimeoutError,
   RefusedError,
 } from "../errors.js";
+import { GraphError } from "../graph.js";
 import type { RequestObserver } from "../http.js";
+import { DocumentError } from "../tools/shared/documents.js";
 import { bareOperationName } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME, GUID, LOGICAL_NAME } from "../tools/shared/paths.js";
 
@@ -152,6 +154,10 @@ export function callFields(
     }
   }
   set("entitySet", ifShaped(args.entity_set, ENTITY_SET_NAME));
+  // A file's path names people and their documents: never logged as is.
+  if (tool === "download_record_document" && typeof args.path === "string") {
+    set("path", fingerprint(args.path, key));
+  }
   set("id", ifShaped(args.id, GUID));
   if (typeof args.select === "string") {
     const columns = args.select.split(",").map((c) => c.trim());
@@ -201,6 +207,22 @@ export function outcomeOf(
       outcome: "refused",
       check: error.check,
       ...(error.value !== undefined && { got: fingerprint(error.value, key) }),
+    };
+  }
+  if (error instanceof GraphError) {
+    return {
+      outcome: "graph-error",
+      error: {
+        class: "GraphError",
+        reason: error.reason,
+        ...(error.status !== undefined && { status: error.status }),
+      },
+    };
+  }
+  if (error instanceof DocumentError) {
+    return {
+      outcome: "document-error",
+      error: { class: "DocumentError", reason: error.reason },
     };
   }
   if (error instanceof DataverseError) {
@@ -274,6 +296,10 @@ export function resultFields(
     case "invoke_action":
     case "invoke_function":
       return metrics.records === undefined ? {} : { records: metrics.records };
+    case "download_record_document": {
+      const size = (firstText(result) as Record<string, unknown>)?.size;
+      return typeof size === "number" ? { size } : {};
+    }
     case "get_picklist_options": {
       const records = lengthOf(
         (firstText(result) as Record<string, unknown>)?.options,
@@ -346,6 +372,8 @@ type Id = string | number | Fingerprint;
 export interface RequestFacts {
   requestId?: Id;
   call?: { rpcId: Id; tool: string };
+  /** A `resources/read` of a record document. */
+  read?: { rpcId: Id };
 }
 
 const FACTS = "dataverse-mcp-server/request";

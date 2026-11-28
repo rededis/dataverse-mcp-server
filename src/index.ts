@@ -5,10 +5,16 @@ import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { config } from "dotenv";
-import { createDataverseClient, readDataverseSettings } from "./dataverse.js";
+import {
+  createDataverseClient,
+  createGraphClient,
+  readDataverseSettings,
+} from "./dataverse.js";
+import { saveToDisk } from "./document-files.js";
 import { registerSetupTool } from "./setup.js";
 import { registerAllTools } from "./tools/all.js";
 import { stdioPermissions } from "./tools/permissions.js";
+import { DEFAULT_DOCUMENT_MAX_BYTES } from "./tools/shared/documents.js";
 
 const projectRoot = resolve(__dirname, "..");
 const cwdEnvPath = resolve(process.cwd(), ".env");
@@ -55,6 +61,10 @@ function chooseTools(): (server: McpServer) => void {
 
   const client = createDataverseClient(settings);
   const { entityPrefix, solutionName, allowDelete } = settings;
+  const graph = settings.documentsDownload
+    ? createGraphClient(settings)
+    : undefined;
+  const maxBytes = settings.documentMaxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES;
 
   return (server) =>
     registerAllTools(server, {
@@ -63,6 +73,13 @@ function chooseTools(): (server: McpServer) => void {
       solutionName,
       permissions: stdioPermissions(allowDelete),
       deleteStubs: true,
+      ...(graph && {
+        documents: {
+          graph,
+          maxBytes,
+          delivery: saveToDisk(graph, maxBytes),
+        },
+      }),
     });
 }
 
