@@ -658,14 +658,14 @@ function entityIdMissing(table: string, attributes: AttributeInput[]): Error {
 // definitions read meanwhile may come from a cache that lags behind, so a
 // check made at once can miss what is still being created.
 const WAIT_AND_CHECK =
-  "Dataverse keeps working on a request for up to 2 minutes: wait that long, then check with get_entity_schema.";
+  "Dataverse keeps working on a request for up to 2 minutes: wait that long, then check with get_entity_metadata.";
 
 // After a table timeout the table may not exist, so the advice covers both
 // outcomes: a flat "do not call create_entity again" would stop an agent from
 // retrying a table that was never created (#117). Without additional columns
 // there is nothing for add_attribute to add.
-const TABLE_CHECK_LATER = `${WAIT_AND_CHECK} If the table exists, do not call create_entity again for it; if get_entity_schema answers Entity not found, call create_entity again.`;
-const TABLE_WITH_COLUMNS_CHECK_LATER = `${WAIT_AND_CHECK} If the table exists, add the missing columns with add_attribute and do not call create_entity again for it; if get_entity_schema answers Entity not found, call create_entity again with the same columns.`;
+const TABLE_CHECK_LATER = `${WAIT_AND_CHECK} If the table exists, do not call create_entity again for it; if get_entity_metadata answers Entity not found, call create_entity again.`;
+const TABLE_WITH_COLUMNS_CHECK_LATER = `${WAIT_AND_CHECK} If the table exists, add the missing columns with add_attribute and do not call create_entity again for it; if get_entity_metadata answers Entity not found, call create_entity again with the same columns.`;
 
 // After a column timeout the table is known to exist.
 const COLUMN_CHECK_LATER = `${WAIT_AND_CHECK} The table exists: add the missing columns with add_attribute and do not call create_entity again for it.`;
@@ -834,7 +834,7 @@ export function registerSchemaTools(
     {
       // Remove the Default Solution sentence when #68 lands.
       description:
-        "Add one column to an existing table and return the new column's URL. A table that does not exist or a logical name that is taken is an error; get_entity_schema shows both. To create a table together with its columns use create_entity, and to change a column later update_attribute. The column lands in the Default Solution; it is in your solution only if its table was added there with all its subcomponents, otherwise add it to the solution by hand.",
+        "Add one column to an existing table and return the new column's URL. A table that does not exist or a logical name that is taken is an error; get_entity_metadata shows both. To create a table together with its columns use create_entity, and to change a column later update_attribute. The column lands in the Default Solution; it is in your solution only if its table was added there with all its subcomponents, otherwise add it to the solution by hand.",
       inputSchema: ADD_ATTRIBUTE_INPUT,
     },
     async ({ entity_logical_name, attribute }) => {

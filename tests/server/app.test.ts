@@ -391,9 +391,10 @@ describe("an authenticated client", () => {
     await client.close();
     expect(tools.map((t) => t.name)).toEqual([
       "list_entities",
-      "get_entity_schema",
+      "get_entity_metadata",
       "get_picklist_options",
       "list_entity_keys",
+      "get_attribute_metadata",
       "query_records",
       "get_record",
     ]);
@@ -464,9 +465,10 @@ describe("roles", () => {
   it("lists the support role's tools: create, and the action, but no update or delete", async () => {
     expect(await toolNames("sam-token")).toEqual([
       "list_entities",
-      "get_entity_schema",
+      "get_entity_metadata",
       "get_picklist_options",
       "list_entity_keys",
+      "get_attribute_metadata",
       "query_records",
       "get_record",
       "create_record",
@@ -477,9 +479,10 @@ describe("roles", () => {
   it("orders the tools by group, whatever order the role lists them in", async () => {
     expect(await toolNames("erin-token")).toEqual([
       "list_entities",
-      "get_entity_schema",
+      "get_entity_metadata",
       "get_picklist_options",
       "list_entity_keys",
+      "get_attribute_metadata",
       "query_records",
       "get_record",
       "create_record",
@@ -560,11 +563,11 @@ describe("roles", () => {
   });
 
   // fetch resolves `..` and drops what follows `#`, so this name used to
-  // turn get_entity_schema into GET /contacts for a role that may not read
-  // data.
+  // turn get_entity_schema (now get_entity_metadata) into GET /contacts for
+  // a role that may not read data.
   it("keeps a metadata-only role from reading rows through a metadata tool", async () => {
     expect(await toolNames("mona-token")).not.toContain("query_records");
-    const result = await call("mona-token", "get_entity_schema", {
+    const result = await call("mona-token", "get_entity_metadata", {
       entity_logical_name: "/../contacts?$select=fullname&$top=5#",
     });
     expect(result).toEqual({

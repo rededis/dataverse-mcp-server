@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { DataverseClient } from "../client.js";
-import { isNotFound } from "../errors.js";
+import {
+  DataverseApiError,
+  ExplainedDataverseError,
+  isNotFound,
+} from "../errors.js";
 import {
   buildODataQuery,
   escapeODataString,
@@ -81,7 +85,7 @@ const LIST_ENTITIES_INPUT = z.object({
     ),
 });
 
-const GET_ENTITY_SCHEMA_INPUT = z.object({
+const GET_ENTITY_METADATA_INPUT = z.object({
   entity_logical_name: z
     .string()
     .describe(
@@ -92,6 +96,35 @@ const GET_ENTITY_SCHEMA_INPUT = z.object({
 const LIST_ENTITY_KEYS_INPUT = z.object({
   entity_logical_name: z.string().describe("Logical name of the entity"),
 });
+
+const GET_ATTRIBUTE_METADATA_INPUT = z.object({
+  entity_logical_name: z
+    .string()
+    .describe("Logical name of the entity (e.g. 'contact')"),
+  attribute_logical_name: z
+    .string()
+    .describe("Logical name of the column (e.g. 'firstname')"),
+});
+
+/**
+ * Whether a table exists, for telling a missing table from a missing column:
+ * Dataverse answers both with 404 and the same code, and only the message
+ * text, which tools do not match, says which. False only on a 404, so that a
+ * failing check never turns a missing column into a missing table.
+ */
+async function entityExists(
+  client: DataverseClient,
+  entityLogicalName: string,
+): Promise<boolean> {
+  try {
+    await client.get(
+      `/EntityDefinitions(LogicalName='${escapeODataString(entityLogicalName)}')?$select=LogicalName`,
+    );
+    return true;
+  } catch (err) {
+    return !isNotFound(err);
+  }
+}
 
 export function registerMetadataReadTools(
   server: ToolRegistrar,
@@ -107,7 +140,7 @@ export function registerMetadataReadTools(
     {
       // Rewrite the field list and the unfiltered-size sentence when #182 lands.
       description:
-        "List tables, read-only, as a JSON array of LogicalName, DisplayName, EntitySetName, Description and IsCustomEntity. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list holds every table in the org and is very large. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_schema shows a table's columns.",
+        "List tables, read-only, as a JSON array of LogicalName, DisplayName, EntitySetName, Description and IsCustomEntity. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list holds every table in the org and is very large. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_metadata shows a table's columns.",
       inputSchema: LIST_ENTITIES_INPUT,
     },
     async ({ prefix, solution }) => {
@@ -178,11 +211,11 @@ export function registerMetadataReadTools(
   );
 
   server.registerTool(
-    "get_entity_schema",
+    "get_entity_metadata",
     {
       description:
-        "Get attributes (columns) of a specific Dataverse table. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one dump shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options.",
-      inputSchema: GET_ENTITY_SCHEMA_INPUT,
+        "Get attributes (columns) of a specific Dataverse table. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one dump shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. For the length and other limits of one column, use get_attribute_metadata.",
+      inputSchema: GET_ENTITY_METADATA_INPUT,
     },
     async ({ entity_logical_name }) => {
       assertLogicalName(entity_logical_name, "entity logical name");
@@ -264,7 +297,7 @@ export function registerMetadataReadTools(
             "",
             "The affected columns carry no option_set summary. Do NOT read a missing option_set as 'this column has no options' — for those columns the answer is unknown, not negative.",
             "",
-            "Re-run get_entity_schema to retry, or read a specific column with get_picklist_options.",
+            "Re-run get_entity_metadata to retry, or read a specific column with get_picklist_options.",
           ].join("\n"),
         });
       }
@@ -277,7 +310,7 @@ export function registerMetadataReadTools(
     "get_picklist_options",
     {
       description:
-        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_schema shows which columns of a table are choices.",
+        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_metadata shows which columns of a table are choices.",
       inputSchema: LOCATION_INPUT,
     },
     async (params) => {
@@ -397,6 +430,44 @@ export function registerMetadataReadTools(
       return {
         content: [
           { type: "text" as const, text: JSON.stringify(flat, null, 2) },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_attribute_metadata",
+    {
+      description:
+        "Read the definition of one column, read-only, as the JSON Dataverse returns for its type (@odata.type), with every property of that type. Its limits come with it: MaxLength for String and Memo columns, the length a write is checked against (not DatabaseLength); MinValue and MaxValue for numbers, rounded to ±9223372036854776000 for BigInt; Precision, Format and the rest. Choice options are not included; read them with get_picklist_options. A table or column that does not exist is an error. Use it before writing a value whose size the column may limit; get_entity_metadata lists all columns of a table.",
+      inputSchema: GET_ATTRIBUTE_METADATA_INPUT,
+    },
+    async ({ entity_logical_name, attribute_logical_name }) => {
+      assertLogicalName(entity_logical_name, "entity logical name");
+      assertLogicalName(attribute_logical_name, "attribute logical name");
+      // No $select: MaxLength, MinValue and the other limits are declared on
+      // the derived types, which a $select on AttributeMetadata cannot name
+      // (400 0x80060888). Addressed by its key, the column comes back as its
+      // own type, whole.
+      let attribute: unknown;
+      try {
+        attribute = await client.get(
+          `/EntityDefinitions(LogicalName='${escapeODataString(entity_logical_name)}')/Attributes(LogicalName='${escapeODataString(attribute_logical_name)}')`,
+        );
+      } catch (err) {
+        if (!(err instanceof DataverseApiError) || err.status !== 404)
+          throw err;
+        // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
+        throw new ExplainedDataverseError(
+          err,
+          (await entityExists(client, entity_logical_name))
+            ? `Attribute not found: ${entity_logical_name}.${attribute_logical_name}`
+            : `Entity not found: ${entity_logical_name}`,
+        );
+      }
+      return {
+        content: [
+          { type: "text" as const, text: JSON.stringify(attribute, null, 2) },
         ],
       };
     },

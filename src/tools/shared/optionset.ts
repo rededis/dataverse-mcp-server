@@ -1,4 +1,4 @@
-// Shared OptionSet metadata helpers, used by get_entity_schema and
+// Shared OptionSet metadata helpers, used by get_entity_metadata and
 // get_picklist_options (metadata-read) and by add_attribute / create_entity
 // (development).
 

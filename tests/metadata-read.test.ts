@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DataverseApiError } from "../src/errors.js";
+import { outcomeOf } from "../src/server/audit.js";
 import { registerAllTools } from "../src/tools/all.js";
 import { createMockServer, notFound, stdio } from "./helpers.js";
 
@@ -311,10 +312,10 @@ describe("list_entities filters", () => {
   });
 });
 
-describe("get_entity_schema", () => {
+describe("get_entity_metadata", () => {
   // Choice rows are keyed by the cast that should return them, mirroring how
   // Dataverse answers: a cast that does not match yields an empty collection.
-  function schemaClient(
+  function metadataClient(
     base: Array<Record<string, unknown>>,
     byCast: Record<string, Array<Record<string, unknown>>> = {},
   ) {
@@ -340,11 +341,11 @@ describe("get_entity_schema", () => {
 
   it("issues the base request plus one cast request per concrete choice type", async () => {
     const server = createMockServer();
-    const client = schemaClient([STRING_ATTR]);
+    const client = metadataClient([STRING_ATTR]);
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const urls: string[] = client.get.mock.calls.map((c: unknown[]) => c[0]);
@@ -377,7 +378,7 @@ describe("get_entity_schema", () => {
 
   it("attaches an option_set summary to a globally-bound choice column", async () => {
     const server = createMockServer();
-    const client = schemaClient([PICKLIST_ATTR], {
+    const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
           LogicalName: "fundai_source",
@@ -393,7 +394,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const parsed = JSON.parse(result.content[0].text);
@@ -410,7 +411,7 @@ describe("get_entity_schema", () => {
 
   it("reports is_global=false for a column holding a local copy", async () => {
     const server = createMockServer();
-    const client = schemaClient([PICKLIST_ATTR], {
+    const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
           LogicalName: "fundai_source",
@@ -426,7 +427,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     expect(JSON.parse(result.content[0].text)[0].option_set.is_global).toBe(
@@ -436,7 +437,7 @@ describe("get_entity_schema", () => {
 
   it("does not return the option values themselves, only their count", async () => {
     const server = createMockServer();
-    const client = schemaClient([PICKLIST_ATTR], {
+    const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
           LogicalName: "fundai_source",
@@ -453,7 +454,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const text = result.content[0].text;
@@ -463,7 +464,7 @@ describe("get_entity_schema", () => {
 
   it("leaves non-choice attributes without an option_set field", async () => {
     const server = createMockServer();
-    const client = schemaClient([STRING_ATTR, PICKLIST_ATTR], {
+    const client = metadataClient([STRING_ATTR, PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
           LogicalName: "fundai_source",
@@ -474,7 +475,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const parsed = JSON.parse(result.content[0].text);
@@ -484,7 +485,7 @@ describe("get_entity_schema", () => {
 
   it("covers Status and State columns via the same Enum cast", async () => {
     const server = createMockServer();
-    const client = schemaClient(
+    const client = metadataClient(
       [
         { LogicalName: "statecode", AttributeType: "State" },
         { LogicalName: "statuscode", AttributeType: "Status" },
@@ -515,7 +516,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const parsed = JSON.parse(result.content[0].text);
@@ -551,7 +552,7 @@ describe("get_entity_schema", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     // The base list survives an enrichment failure, and stays in content[0]
@@ -570,13 +571,13 @@ describe("get_entity_schema", () => {
     // Dropping it would leave the column with no option_set at all, which reads
     // as "not a choice column" — an answer, and the wrong one.
     const server = createMockServer();
-    const client = schemaClient([PICKLIST_ATTR], {
+    const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [{ LogicalName: "fundai_source" }],
     });
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     const parsed = JSON.parse(result.content[0].text);
@@ -590,11 +591,11 @@ describe("get_entity_schema", () => {
 
   it("emits no warning block when every cast succeeds", async () => {
     const server = createMockServer();
-    const client = schemaClient([STRING_ATTR]);
+    const client = metadataClient([STRING_ATTR]);
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools
-      .get("get_entity_schema")!
+      .get("get_entity_metadata")!
       .handler({ entity_logical_name: "opportunity" });
 
     expect(result.content).toHaveLength(1);
@@ -614,7 +615,7 @@ describe("get_entity_schema", () => {
 
     await expect(
       server.tools
-        .get("get_entity_schema")!
+        .get("get_entity_metadata")!
         .handler({ entity_logical_name: "nope" }),
     ).rejects.toThrow(/404/);
   });
@@ -625,11 +626,13 @@ describe("get_entity_schema", () => {
     "refuses the name %j before any request",
     async (entity_logical_name) => {
       const server = createMockServer();
-      const client = schemaClient([]);
+      const client = metadataClient([]);
       registerAllTools(server, { client, ...stdio() });
 
       await expect(
-        server.tools.get("get_entity_schema")!.handler({ entity_logical_name }),
+        server.tools
+          .get("get_entity_metadata")!
+          .handler({ entity_logical_name }),
       ).rejects.toThrow(/Invalid entity logical name/);
       expect(client.get).not.toHaveBeenCalled();
     },
@@ -1116,6 +1119,215 @@ describe("get_picklist_options names", () => {
     await expect(
       server.tools.get("get_picklist_options")!.handler(params),
     ).rejects.toThrow(error);
+    expect(client.get).not.toHaveBeenCalled();
+  });
+});
+
+describe("get_attribute_metadata", () => {
+  // Trimmed from dev-org responses to a key-addressed column with no $select;
+  // the full bodies carry about 60 properties. The derived type's limits sit
+  // beside the base properties, not under them.
+  const label = (text: string) => ({
+    LocalizedLabels: [{ Label: text, LanguageCode: 1033, IsManaged: true }],
+    UserLocalizedLabel: { Label: text, LanguageCode: 1033, IsManaged: true },
+  });
+  const context = (entity: string, type: string) =>
+    `https://org.crm.dynamics.com/api/data/v9.2/$metadata#EntityDefinitions('${entity}')/Attributes/Microsoft.Dynamics.CRM.${type}/$entity`;
+
+  const STRING_COLUMN = {
+    "@odata.context": context("contact", "StringAttributeMetadata"),
+    "@odata.type": "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+    MetadataId: "11111111-1111-1111-1111-111111111111",
+    AttributeType: "String",
+    EntityLogicalName: "contact",
+    IsCustomAttribute: false,
+    LogicalName: "firstname",
+    SchemaName: "FirstName",
+    Format: "Text",
+    ImeMode: "Active",
+    MaxLength: 50,
+    DatabaseLength: 100,
+    AttributeTypeName: { Value: "StringType" },
+    DisplayName: label("First Name"),
+    RequiredLevel: {
+      Value: "Recommended",
+      CanBeChanged: true,
+      ManagedPropertyLogicalName: "canmodifyrequirementlevelsettings",
+    },
+    FormatName: { Value: "Text" },
+  };
+
+  const MEMO_COLUMN = {
+    "@odata.context": context("lead", "MemoAttributeMetadata"),
+    "@odata.type": "#Microsoft.Dynamics.CRM.MemoAttributeMetadata",
+    MetadataId: "22222222-2222-2222-2222-222222222222",
+    AttributeType: "Memo",
+    EntityLogicalName: "lead",
+    LogicalName: "description",
+    Format: "TextArea",
+    ImeMode: "Auto",
+    MaxLength: 2000,
+    AttributeTypeName: { Value: "MemoType" },
+    DisplayName: label("Description"),
+    FormatName: { Value: "TextArea" },
+  };
+
+  const INTEGER_COLUMN = {
+    "@odata.context": context("lead", "IntegerAttributeMetadata"),
+    "@odata.type": "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+    MetadataId: "33333333-3333-3333-3333-333333333333",
+    AttributeType: "Integer",
+    EntityLogicalName: "lead",
+    LogicalName: "numberofemployees",
+    Format: "None",
+    MaxValue: 1000000,
+    MinValue: 0,
+    AttributeTypeName: { Value: "IntegerType" },
+    DisplayName: label("No. of Employees"),
+  };
+
+  async function read(
+    client: { get: ReturnType<typeof vi.fn> },
+    entity_logical_name: string,
+    attribute_logical_name: string,
+  ) {
+    const server = createMockServer();
+    registerAllTools(server, { client: client as any, ...stdio() });
+    return server.tools
+      .get("get_attribute_metadata")!
+      .handler({ entity_logical_name, attribute_logical_name });
+  }
+
+  it("reads a String column by its key with no $select and returns it whole", async () => {
+    const client = { get: vi.fn().mockResolvedValue(STRING_COLUMN) };
+
+    const result = await read(client, "contact", "firstname");
+
+    expect(client.get).toHaveBeenCalledTimes(1);
+    expect(client.get).toHaveBeenCalledWith(
+      "/EntityDefinitions(LogicalName='contact')/Attributes(LogicalName='firstname')",
+    );
+    expect(result.content).toHaveLength(1);
+    const column = JSON.parse(result.content[0].text);
+    expect(column).toEqual(STRING_COLUMN);
+    // The limit a write is checked against is MaxLength, not DatabaseLength.
+    expect(column.MaxLength).toBe(50);
+    expect(column.DatabaseLength).toBe(100);
+  });
+
+  it("returns MaxLength of a Memo column", async () => {
+    const client = { get: vi.fn().mockResolvedValue(MEMO_COLUMN) };
+
+    const result = await read(client, "lead", "description");
+
+    const column = JSON.parse(result.content[0].text);
+    expect(column).toEqual(MEMO_COLUMN);
+    expect(column.MaxLength).toBe(2000);
+  });
+
+  it("returns MinValue and MaxValue of a numeric column", async () => {
+    const client = { get: vi.fn().mockResolvedValue(INTEGER_COLUMN) };
+
+    const result = await read(client, "lead", "numberofemployees");
+
+    const column = JSON.parse(result.content[0].text);
+    expect(column).toEqual(INTEGER_COLUMN);
+    expect([column.MinValue, column.MaxValue]).toEqual([0, 1000000]);
+  });
+
+  // Dataverse answers a missing table and a missing column with the same 404
+  // and code, and only the message differs; the table is looked up to say
+  // which is missing.
+  const notFoundBody = (message: string) =>
+    notFound(JSON.stringify({ error: { code: "0x80060888", message } }));
+  const COLUMN_NOT_FOUND = notFoundBody(
+    "Navigation property Attributes With Id = LogicalName='nosuchcolumn' does not exist on Metadata Entity with ID = LogicalName='lead'",
+  );
+  const TABLE_NOT_FOUND = notFoundBody(
+    "Entity With Id = LogicalName='nosuchtable' does not exist.",
+  );
+  const TABLE_CHECK_NOT_FOUND = notFoundBody(
+    "EntityMetadata With Id = LogicalName='nosuchtable' does not exist.",
+  );
+  const DATAVERSE_404 = {
+    outcome: "dataverse-error",
+    error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
+  };
+
+  it("names the column when the table exists and the column does not", async () => {
+    const client = {
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(COLUMN_NOT_FOUND)
+        .mockResolvedValueOnce({ LogicalName: "lead" }),
+    };
+
+    const error = await read(client, "lead", "nosuchcolumn").catch((e) => e);
+    expect(error.message).toBe("Attribute not found: lead.nosuchcolumn");
+    expect(client.get).toHaveBeenLastCalledWith(
+      "/EntityDefinitions(LogicalName='lead')?$select=LogicalName",
+    );
+    // Retold for the agent, logged as the Dataverse error it was.
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
+  });
+
+  it("names the table when the table does not exist", async () => {
+    const client = {
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(TABLE_NOT_FOUND)
+        .mockRejectedValueOnce(TABLE_CHECK_NOT_FOUND),
+    };
+
+    const error = await read(client, "nosuchtable", "firstname").catch(
+      (e) => e,
+    );
+    expect(error.message).toBe("Entity not found: nosuchtable");
+    expect(client.get).toHaveBeenCalledTimes(2);
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
+  });
+
+  it("names the column when the table lookup fails for another reason", async () => {
+    // Only a 404 proves the table missing; an unknown answer keeps the
+    // column as the one not found.
+    const client = {
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(COLUMN_NOT_FOUND)
+        .mockRejectedValueOnce(
+          new DataverseApiError(
+            503,
+            { method: "GET", url: "https://org.crm.dynamics.com/stub" },
+            "unavailable",
+          ),
+        ),
+    };
+
+    await expect(read(client, "lead", "nosuchcolumn")).rejects.toThrow(
+      "Attribute not found: lead.nosuchcolumn",
+    );
+  });
+
+  it("passes on an error that is not a 404 without a second request", async () => {
+    const denied = new DataverseApiError(
+      403,
+      { method: "GET", url: "https://org.crm.dynamics.com/stub" },
+      "denied",
+    );
+    const client = { get: vi.fn().mockRejectedValue(denied) };
+
+    await expect(read(client, "lead", "description")).rejects.toBe(denied);
+    expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["/../contacts?$top=5#", "firstname", /Invalid entity logical name/],
+    ["contact", "x')/../../y", /Invalid attribute logical name/],
+    ["o'brien", "firstname", /Invalid entity logical name/],
+  ])("refuses %j.%j before any request", async (entity, attribute, error) => {
+    const client = { get: vi.fn() };
+
+    await expect(read(client, entity, attribute)).rejects.toThrow(error);
     expect(client.get).not.toHaveBeenCalled();
   });
 });
