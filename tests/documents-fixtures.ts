@@ -1,6 +1,7 @@
 // A record with a SharePoint folder, as Dataverse and Microsoft Graph answer
-// for it (#94). Every name, host and id here is made up; the shapes are the
-// ones the dev org and Graph returned.
+// for it (#94). Every name, host and id here is made up. The shapes are the
+// ones the dev org and Graph returned for names with spaces and '&'; names
+// with '#', '%' or '?' were not seen live.
 
 import type { DataverseClient } from "../src/client.js";
 import { GraphClient } from "../src/graph.js";
@@ -10,7 +11,8 @@ const LIBRARY = "44444444-4444-4444-4444-444444444444";
 const SITE = "55555555-5555-5555-5555-555555555555";
 
 const SITE_URL = "https://contoso.sharepoint.com/sites/crm";
-export const FOLDER = "Fabrikam & Co_2222222222222222";
+// '%20' stays as written: Dataverse stores relative URLs unencoded.
+export const FOLDER = "Fabrikam & Co %20_2222222222222222";
 export const SUBFOLDER = "Contracts 2026";
 // '#', '%' and '?' would cut or change the path if not encoded per segment.
 export const FILE_NAME = "Offer #1 (100%)?.pdf";
@@ -23,6 +25,28 @@ export const STORAGE_URL =
 
 /** Bytes 0 to 255, twice: any text decoding along the way would change them. */
 export const CONTENT = new Uint8Array(512).map((_, i) => i % 256);
+
+/** 2.5 MiB of bytes 0 to 255, for downloads that arrive in many chunks. */
+export const LARGE_CONTENT = new Uint8Array(5 * 512 * 1024).map(
+  (_, i) => (i * 7) % 256,
+);
+
+/** A body that arrives in pieces of `size` bytes, as a network stream does. */
+export function chunked(bytes: Uint8Array, size = 64 * 1024): Response {
+  let offset = 0;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= bytes.byteLength) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(bytes.slice(offset, offset + size));
+        offset += size;
+      },
+    }),
+  );
+}
 
 const enc = encodeURIComponent;
 
@@ -55,6 +79,8 @@ export const DEFAULT_ANSWERS: DataverseAnswers = {
   locations: {
     value: [
       {
+        _regardingobjectid_value: RECORD,
+        [`_regardingobjectid_value${LOOKUP}`]: "account",
         relativeurl: FOLDER,
         absoluteurl: null,
         servicetype: 0,

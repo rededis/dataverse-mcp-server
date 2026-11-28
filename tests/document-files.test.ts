@@ -20,8 +20,10 @@ import {
 import {
   CONTENT,
   CONTENT_URL,
+  chunked,
   FILE_NAME,
   fakeGraph,
+  LARGE_CONTENT,
   PATH,
   RECORD,
   STORAGE_URL,
@@ -58,10 +60,15 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-async function save(graph = fakeGraph(), progressToken?: string) {
+async function save(
+  graph = fakeGraph(),
+  progressToken?: string,
+  maxBytes = 1024 * 1024,
+  document = DOCUMENT,
+) {
   const { ctx, notifications } = context(progressToken);
-  const result = await saveToDisk(graph, 1024 * 1024, folder).deliver(
-    DOCUMENT,
+  const result = await saveToDisk(graph, maxBytes, folder).deliver(
+    document,
     REQUEST,
     ctx,
   );
@@ -145,6 +152,32 @@ describe("saveToDisk", () => {
     ]);
     const silent = await save();
     expect(silent.notifications).toEqual([]);
+  });
+
+  it("saves a file that arrives in many chunks, reporting progress as it goes", async () => {
+    const graph = fakeGraph({ [STORAGE_URL]: () => chunked(LARGE_CONTENT) });
+    const { saved, notifications } = await save(
+      graph,
+      "token-2",
+      4 * 1024 * 1024,
+      { ...DOCUMENT, size: LARGE_CONTENT.byteLength },
+    );
+    expect(new Uint8Array(readFileSync(saved.path))).toEqual(LARGE_CONTENT);
+    const progress = (notifications as { progress: number }[]).map(
+      (n) => n.progress,
+    );
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    expect(progress.at(-1)).toBe(LARGE_CONTENT.byteLength);
+  });
+
+  // The size Graph reported was under the limit, the content is not.
+  it("stops a file that grows past the limit, and leaves nothing behind", async () => {
+    const graph = fakeGraph({ [STORAGE_URL]: () => chunked(LARGE_CONTENT) });
+    await expect(save(graph, undefined, 1024 * 1024)).rejects.toMatchObject({
+      reason: "too-large",
+    });
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("does not send the Graph token to the storage host", async () => {

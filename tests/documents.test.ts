@@ -228,6 +228,26 @@ describe("findRecordDocument", () => {
     },
   );
 
+  // Ids are unique per table only, and a caller may choose one on create:
+  // a location regarding another table's record with the same id is not
+  // this record's.
+  it("ignores a location regarding a record of another table with the same id", async () => {
+    const [own] = (DEFAULT_ANSWERS.locations as { value: object[] }).value;
+    const { find, graphRequests } = setup({
+      locations: {
+        value: [
+          {
+            ...own,
+            "_regardingobjectid_value@Microsoft.Dynamics.CRM.lookuplogicalname":
+              "lead",
+          },
+        ],
+      },
+    });
+    await expect(find()).rejects.toMatchObject({ reason: "no-location" });
+    expect(graphRequests).toEqual([]);
+  });
+
   it("refuses an unknown entity set", async () => {
     const { find } = setup({ metadata: { value: [] } });
     await expect(find()).rejects.toMatchObject({ check: "unknown-entity-set" });

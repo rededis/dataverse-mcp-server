@@ -123,6 +123,8 @@ const LOOKUP_NAMES = {
 };
 const PARENT = "_parentsiteorlocation_value";
 const PARENT_TABLE = `${PARENT}@Microsoft.Dynamics.CRM.lookuplogicalname`;
+const REGARDING = "_regardingobjectid_value";
+const REGARDING_TABLE = `${REGARDING}@Microsoft.Dynamics.CRM.lookuplogicalname`;
 
 interface LocationRow {
   relativeurl?: string | null;
@@ -130,6 +132,7 @@ interface LocationRow {
   servicetype?: number | null;
   [PARENT]?: string | null;
   [PARENT_TABLE]?: string;
+  [REGARDING_TABLE]?: string;
 }
 
 const LOCATION_COLUMNS = `relativeurl,absoluteurl,servicetype,${PARENT}`;
@@ -187,10 +190,15 @@ async function resolveRecordFolder(
   await client.get(`/${entitySet}(${id})?$select=${table.PrimaryIdAttribute}`);
 
   const locations = (await client.request(
-    `/sharepointdocumentlocations?$select=${LOCATION_COLUMNS}&$filter=${encodeURIComponent(`_regardingobjectid_value eq ${id} and statecode eq 0`)}`,
+    `/sharepointdocumentlocations?$select=${LOCATION_COLUMNS},${REGARDING}&$filter=${encodeURIComponent(`${REGARDING} eq ${id} and statecode eq 0`)}`,
     { headers: LOOKUP_NAMES },
   )) as { value?: LocationRow[] };
-  const rows = locations.value ?? [];
+  // The id alone does not name the record: ids are unique per table, and a
+  // caller may choose one on create. A location regarding a record of
+  // another table with the same id would hand out that record's files.
+  const rows = (locations.value ?? []).filter(
+    (row) => row[REGARDING_TABLE] === table.LogicalName,
+  );
   if (rows.length === 0) {
     throw new DocumentError(
       "no-location",
@@ -245,17 +253,21 @@ async function resolveRecordFolder(
 const encodePath = (segments: readonly string[]) =>
   segments.map((s) => encodeURIComponent(s)).join("/");
 
-function decodedSegments(path: string): string[] {
-  return trimSlashes(path)
+/** A path's segments as written: Dataverse's relative URLs are not encoded. */
+const rawSegments = (path: string) =>
+  trimSlashes(path)
     .split("/")
-    .filter((s) => s !== "")
-    .map((s) => {
-      try {
-        return decodeURIComponent(s);
-      } catch {
-        return s;
-      }
-    });
+    .filter((s) => s !== "");
+
+/** A URL path's segments, decoded: `%20` in a URL is a space in the name. */
+function decodedSegments(path: string): string[] {
+  return rawSegments(path).map((s) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  });
 }
 
 const samePath = (a: readonly string[], b: readonly string[]) =>
@@ -300,7 +312,7 @@ async function locateDocument(
     `/sites/${encodeURIComponent(graphSite.id)}/drives?$select=id,webUrl`,
     signal,
   )) as { value?: { id?: string; webUrl?: string }[] };
-  const libraryPath = [...sitePath, ...decodedSegments(folder.library)];
+  const libraryPath = [...sitePath, ...rawSegments(folder.library)];
   const matches = (drives.value ?? []).filter((d) => {
     if (!d.id || !d.webUrl) return false;
     try {
@@ -319,7 +331,7 @@ async function locateDocument(
   }
   const driveId = matches[0]?.id as string;
 
-  const folderSegments = decodedSegments(folder.folder);
+  const folderSegments = rawSegments(folder.folder);
   let item: DriveItem;
   try {
     item = (await graph.get(
@@ -345,14 +357,19 @@ async function locateDocument(
   // The parent Graph reports must be the folder the path names: the record's
   // folder, or a subfolder of it.
   const expectedParent = [...folderSegments, ...segments.slice(0, -1)];
+  // Graph has been seen to write this path unencoded; an encoded one is
+  // accepted too.
   const prefix = `/drives/${driveId}/root:`;
   const parentPath = item.parentReference?.path;
-  if (
-    item.parentReference?.driveId !== driveId ||
-    typeof parentPath !== "string" ||
-    !parentPath.startsWith(prefix) ||
-    !samePath(decodedSegments(parentPath.slice(prefix.length)), expectedParent)
-  ) {
+  const within =
+    typeof parentPath === "string" &&
+    parentPath.startsWith(prefix) &&
+    (samePath(rawSegments(parentPath.slice(prefix.length)), expectedParent) ||
+      samePath(
+        decodedSegments(parentPath.slice(prefix.length)),
+        expectedParent,
+      ));
+  if (item.parentReference?.driveId !== driveId || !within) {
     throw new DocumentError(
       "outside-folder",
       `Microsoft Graph resolved '${path}' to an item outside the record's folder; it is not returned.`,

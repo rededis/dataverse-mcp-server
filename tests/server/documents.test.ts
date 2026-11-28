@@ -13,12 +13,15 @@ import { NO_PERMISSIONS } from "../../src/tools/permissions.js";
 import {
   CONTENT,
   CONTENT_URL,
+  chunked,
   FILE_NAME,
   fakeDataverse,
   fakeGraph,
   type GraphRequest,
+  LARGE_CONTENT,
   PATH,
   RECORD,
+  STORAGE_URL,
 } from "../documents-fixtures.js";
 import { READER, serverConfig, sha256 } from "./helpers.js";
 
@@ -36,11 +39,15 @@ let lines: AuditLine[];
 let dataverse: { step: string; path: string; as?: string }[];
 let graphRequests: GraphRequest[];
 let app: ReturnType<typeof createServerApp>;
+let errors: Error[];
+let storage: () => Response;
 
 beforeEach(() => {
   lines = [];
   dataverse = [];
   graphRequests = [];
+  errors = [];
+  storage = () => new Response(CONTENT);
   const audit = new AuditLog(
     { write: (line) => lines.push(line) },
     "k".repeat(32),
@@ -66,11 +73,13 @@ beforeEach(() => {
       version: "0.0.0-test",
       audit,
       documents: {
-        graph: fakeGraph({}, graphRequests),
+        graph: fakeGraph({ [STORAGE_URL]: () => storage() }, graphRequests),
         maxBytes: 1024 * 1024,
       },
     }),
     audit,
+    // What the operator's log would get.
+    onerror: (error) => errors.push(error),
   });
 });
 afterEach(() => app.close());
@@ -194,6 +203,23 @@ describe("download_record_document on the server", () => {
       outcome: "refused",
       check: "document-path",
     });
+  });
+
+  // Graph reported a size under the limit; the content grows past it.
+  it("returns no blob for a file that grows past the limit, and logs no name", async () => {
+    storage = () => chunked(LARGE_CONTENT);
+    const client = await connect("dora-token");
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).rejects.toThrow(/size limit/);
+    await client.close();
+    expect(lines.find((l) => l.resource === "record-document")).toMatchObject({
+      outcome: "graph-error",
+      error: { class: "GraphError", reason: "too-large" },
+    });
+    const logged = JSON.stringify(lines) + errors.map((e) => e.message).join();
+    expect(logged).not.toContain(FILE_NAME);
+    expect(logged).not.toContain("Contracts");
   });
 
   it("gives a role without the group neither the tool nor the file", async () => {
