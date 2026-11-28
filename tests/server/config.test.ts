@@ -424,7 +424,11 @@ describe("readServerConfig: documents", () => {
   it.each([
     ["zero", { maxBytes: 0 }, /whole number of bytes/],
     ["a fraction", { maxBytes: 1.5 }, /whole number of bytes/],
-    ["above 1 GiB", { maxBytes: 2 ** 31 }, /whole number of bytes/],
+    [
+      "above 256 MiB",
+      { maxBytes: 2 ** 28 + 1 },
+      /whole number of bytes from 1 to 268435456/,
+    ],
     ["an unknown key", { maxSize: 10 }, /Unrecognized key: "maxSize"/],
   ])("rejects %s", (_, documents, problem) => {
     expect(problemsOf(withDocuments(documents))).toMatch(problem);

@@ -2,7 +2,6 @@ import { z } from "zod";
 import { readWholeNumber } from "../config.js";
 import type { Permissions } from "../tools/permissions.js";
 import type { ServerToolGroup } from "../tools/server-groups.js";
-import { MAX_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { OPERATION_NAME } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME } from "../tools/shared/paths.js";
 
@@ -118,12 +117,19 @@ const TOKEN = z.strictObject({
     .optional(),
 });
 
-const MAX_BYTES_EXPECTED = `expected a whole number of bytes from 1 to ${MAX_DOCUMENT_MAX_BYTES}`;
+/**
+ * The server's ceiling for documents.maxBytes, below stdio's 1 GiB: the
+ * server returns a file as one base64 string, which V8 caps at about 512M
+ * characters (a file of about 380 MB), and holds about three times the file
+ * in memory per read.
+ */
+const MAX_SERVER_DOCUMENT_MAX_BYTES = 256 * 1024 * 1024;
+const MAX_BYTES_EXPECTED = `expected a whole number of bytes from 1 to ${MAX_SERVER_DOCUMENT_MAX_BYTES}`;
 const DOCUMENTS = z.strictObject({
   maxBytes: z
     .int(MAX_BYTES_EXPECTED)
     .min(1, MAX_BYTES_EXPECTED)
-    .max(MAX_DOCUMENT_MAX_BYTES, MAX_BYTES_EXPECTED)
+    .max(MAX_SERVER_DOCUMENT_MAX_BYTES, MAX_BYTES_EXPECTED)
     .optional(),
 });
 
