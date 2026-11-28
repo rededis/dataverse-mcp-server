@@ -1,4 +1,16 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
+
+// A worktree in .claude/worktrees/ without dependencies of its own would
+// take them from the checkout that holds it: some tests would run on that
+// checkout's versions and others fail on a missing loader. Stop all of them
+// instead. .husky/post-checkout installs them in a new worktree.
+if (!existsSync(resolve(__dirname, "node_modules"))) {
+  throw new Error(
+    "This checkout has no node_modules of its own: run `npm ci` in it first.",
+  );
+}
 
 export default defineConfig({
   test: {
