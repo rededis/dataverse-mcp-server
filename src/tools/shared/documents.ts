@@ -270,9 +270,13 @@ async function assertNotOtherRecordFolder(
   // Inactive ones too: a deactivated location's folder is still there. The
   // name is in the filter, so one page always holds the answer; Dataverse
   // compares it case-insensitively, as SharePoint names folders.
-  // The forms with a slash too: names are compared with slashes trimmed.
+  // Every form trimSlashes reads as the name: with a slash before, after or
+  // both. A form left out here is a folder the check lets through.
   const name = escapeODataString(segments[0] ?? "");
-  const filter = `${PARENT} eq ${folder.locationId} and (relativeurl eq '${name}' or relativeurl eq '/${name}' or relativeurl eq '${name}/')`;
+  const forms = [name, `/${name}`, `${name}/`, `/${name}/`]
+    .map((form) => `relativeurl eq '${form}'`)
+    .join(" or ");
+  const filter = `${PARENT} eq ${folder.locationId} and (${forms})`;
   const children = (await client.get(
     `/sharepointdocumentlocations?$select=relativeurl&$filter=${encodeURIComponent(filter)}`,
   )) as { value?: { relativeurl?: string | null }[] };

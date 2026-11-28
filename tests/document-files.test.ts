@@ -53,6 +53,8 @@ function context(progressToken?: string) {
   return { ctx, notifications };
 }
 
+const POSIX = process.platform !== "win32";
+
 let root: string;
 let folder: string;
 beforeEach(() => {
@@ -160,8 +162,12 @@ describe("saveToDisk", () => {
       mimeType: "application/pdf",
     });
     expect(new Uint8Array(readFileSync(saved.path))).toEqual(CONTENT);
-    expect(statSync(saved.path).mode & 0o777).toBe(0o600);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
+    // Windows keeps no owner, group and other bits: Node reports 0o666 and
+    // 0o777 there.
+    if (POSIX) {
+      expect(statSync(saved.path).mode & 0o777).toBe(0o600);
+      expect(statSync(folder).mode & 0o777).toBe(0o700);
+    }
     // The result says where the file is, never what it holds.
     expect(text).not.toContain(Buffer.from(CONTENT).toString("base64"));
   });
@@ -177,7 +183,7 @@ describe("saveToDisk", () => {
     expect(second.saved.path).toBe(join(folder, "Offer #1 (100%)_ (2).pdf"));
   });
 
-  it("tightens a folder created with a wider mode", async () => {
+  it.skipIf(!POSIX)("tightens a folder created with a wider mode", async () => {
     mkdirSync(folder);
     chmodSync(folder, 0o755);
     await save();

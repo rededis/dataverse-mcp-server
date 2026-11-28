@@ -267,7 +267,15 @@ describe("findRecordDocument", () => {
       dataverse.find((r) => r.step === "children")?.path ?? "",
     );
     expect(children).not.toContain("statecode");
-    expect(children).toContain(`relativeurl eq '${SUBFOLDER}'`);
+    // Every form a slash-trimmed comparison reads as the name.
+    for (const form of [
+      SUBFOLDER,
+      `/${SUBFOLDER}`,
+      `${SUBFOLDER}/`,
+      `/${SUBFOLDER}/`,
+    ]) {
+      expect(children).toContain(`relativeurl eq '${form}'`);
+    }
   });
 
   // Read as the caller, a location the caller may not see would let the
