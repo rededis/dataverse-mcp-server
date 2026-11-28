@@ -160,6 +160,19 @@ but it hides what a role may write, and it is what rule 5 would turn into
 "may also create or update through any body". Listing the names is the price,
 and no role has needed more. `"*"` stays in the code for the stdio package.
 
+### 8. Rows related to a record are matched by its table, not by its id alone
+
+_Added 2026-11-28 (#94)._ A tool that reads rows through a polymorphic
+lookup (`regardingobjectid` of a document location, an activity's regarding
+record, a party) checks that the row points at a record of the table the
+call names, not only at its id. A record id is unique within its table, and
+a caller may choose it on create: a record of a table the caller may write,
+made with the id of a record the caller may not read, would otherwise pass
+the read of its own record and hand out the other record's rows. FetchXML
+gets this from a link to the table (`list_record_documents`); the Web API
+from the `Microsoft.Dynamics.CRM.lookuplogicalname` annotation of the lookup
+(`download_record_document`).
+
 ## Consequences
 
 - A new tool that builds a path must use the identifier checks of rule 1; the
