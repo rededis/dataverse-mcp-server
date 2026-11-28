@@ -223,9 +223,19 @@ async function readTaken(
     ctx,
     (chunk) => {
       if (length + chunk.byteLength > buffer.byteLength) {
-        const bytes = Math.min(deps.maxBytes, (length + chunk.byteLength) * 2);
-        // The budget covers what is allocated, not what Graph reported.
-        reservation.grow(bytes);
+        const needed = length + chunk.byteLength;
+        let bytes = Math.min(deps.maxBytes, needed * 2);
+        // The budget covers what is allocated, not what Graph reported. Twice
+        // what is needed when that fits, else just what is needed.
+        try {
+          reservation.grow(bytes);
+        } catch (error) {
+          if (!(error instanceof DocumentBudgetError) || bytes === needed) {
+            throw error;
+          }
+          bytes = needed;
+          reservation.grow(bytes);
+        }
         const grown = Buffer.allocUnsafe(bytes);
         buffer.copy(grown, 0, 0, length);
         buffer = grown;

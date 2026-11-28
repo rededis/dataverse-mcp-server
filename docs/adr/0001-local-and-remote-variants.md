@@ -543,7 +543,8 @@ line is built:
   Graph requests and Graph's throttling are not counted in them. A read's
   line also gives `inFlightBytes`, the bytes of the reads budget
   (`documents.maxBytesInFlight`) taken when it started, this read included,
-  and `rssBytes`, the process's resident memory when it ended: what a read
+  and `rssBytes`, the process's resident memory once its result was ready
+  (the base64 included, the serialized response not yet): what a read
   costs is seen where it happens, with no memory log of its own. A read the
   budget has no room for is `refused` with `check: "document-budget"`. A
   read holds its share until its HTTP response has been written out or

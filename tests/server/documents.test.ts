@@ -452,7 +452,22 @@ describe("download_record_document on the server", () => {
     expect(lines.find((l) => l.resource === "record-document")).toMatchObject({
       outcome: "refused",
       check: "document-budget",
+      // What the read took at admission, not what it asked for later.
+      inFlightBytes: CONTENT.byteLength,
     });
+  });
+
+  // Twice what is needed does not fit, just what is needed does.
+  it("grows by just what is needed when twice that does not fit", async () => {
+    await app.close();
+    start(1000);
+    storage = () => chunked(LARGE_CONTENT.slice(0, 600), 256);
+    const client = await connect("dora-token");
+    const read = await client.readResource({ uri: documentUri(ARGS) });
+    await client.close();
+    expect(
+      Buffer.from((read.contents[0] as { blob: string }).blob, "base64"),
+    ).toHaveLength(600);
   });
 
   it("gives the budget back when a read fails", async () => {

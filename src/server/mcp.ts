@@ -243,8 +243,10 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
           line({ outcome: "ok", size });
           return result;
         } catch (error) {
+          // A read refused at admission logs what the others held; one
+          // refused while growing keeps what it logged at admission.
           if (error instanceof DocumentBudgetError) {
-            inFlightBytes = error.inFlightBytes;
+            inFlightBytes ??= error.inFlightBytes;
           }
           line(outcomeOf(error, audit.key));
           throw error;
