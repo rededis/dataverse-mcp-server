@@ -100,7 +100,7 @@ const LIST_ENTITY_KEYS_INPUT = z.object({
 const GET_ATTRIBUTE_METADATA_INPUT = z.object({
   entity_logical_name: z
     .string()
-    .describe("Logical name of the table (e.g. 'contact')"),
+    .describe("Logical name of the entity (e.g. 'contact')"),
   attribute_logical_name: z
     .string()
     .describe("Logical name of the column (e.g. 'firstname')"),
@@ -455,7 +455,8 @@ export function registerMetadataReadTools(
           `/EntityDefinitions(LogicalName='${escapeODataString(entity_logical_name)}')/Attributes(LogicalName='${escapeODataString(attribute_logical_name)}')`,
         );
       } catch (err) {
-        if (!(err instanceof DataverseApiError) || !isNotFound(err)) throw err;
+        if (!(err instanceof DataverseApiError) || err.status !== 404)
+          throw err;
         // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
         throw new ExplainedDataverseError(
           err,
