@@ -27,7 +27,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 ### Changed
 
 - **BREAKING:** `query_records` returns an object, `{"records": [...], "more": true | false | "unknown", "cursor": "..."}`, instead of a JSON array of records, also when the result fits in one page. Before, only the first page came back, up to 5000 rows, and nothing said that more existed (#193).
-- The `query_records` description says how to read the next page, that an expanded collection is not paged (up to 5000 related rows per record) and to bound it with `$top` inside `expand`; the sentence saying that only one page comes back is gone (#193).
+- The `query_records` description says how to read the next page, that with one level of `expand` an expanded collection is not paged (up to 5000 related rows per record) and is bounded with `$top` inside `expand`, and that with a nested `expand` every expanded collection is cut to the page size and cannot be continued; the sentence saying that only one page comes back is gone (#193).
 - The descriptions of `query_records`, `get_record`, `create_record`, `update_record`, `delete_record`, `list_entities` and `get_picklist_options` say what the tool changes or that it only reads, what it returns, its typical errors and which tool to use instead where one fits; the `prefix` field of `list_entities` says an empty string disables the default filter (#192).
 - The `query_records` description says that a filter with too many conditions across relationships is an error, and to use `Microsoft.Dynamics.CRM.In(...)` for a long list of ids (#47).
 - The startup and shutdown messages are written to stderr; stdout carries only audit lines (#78).

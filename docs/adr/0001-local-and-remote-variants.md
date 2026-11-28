@@ -497,7 +497,10 @@ rows. The cursor that continues a listing is never logged, nor any part of
 it: it holds the query's `$filter` literals and the record ids of the paging
 cookie. `chain` and `page` travel in that cursor, which is not signed, so an
 agent can forge them: they link the lines of honest traffic, and prove
-nothing.
+nothing. The tool hands them to the request for rows, and the client
+reports them to the call's observer with that request's `records` and
+`more`: the channel those already took, so the tools still know nothing
+of the audit log.
 
 ### 13. Two independent release lines
 

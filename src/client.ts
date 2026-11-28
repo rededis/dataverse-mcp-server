@@ -125,9 +125,22 @@ export class DataverseClient {
    * request(), such as an `@odata.nextLink`; undefined for any other URL.
    */
   pathOf(url: string): string | undefined {
-    if (!url.startsWith(this.baseUrl)) return undefined;
-    const path = url.slice(this.baseUrl.length);
-    return path.startsWith("/") ? path : undefined;
+    // The origin is compared parsed, so that the letter case of the host or
+    // an explicit default port in the configured URL does not matter. The
+    // rest is cut from the string as it came: parsing would re-encode the
+    // query, and Dataverse wants its next link back unchanged.
+    const [, origin, rest = ""] =
+      /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)(.*)$/is.exec(url) ?? [];
+    if (origin === undefined) return undefined;
+    const base = new URL(this.baseUrl);
+    let sameOrigin: boolean;
+    try {
+      sameOrigin = new URL(origin).origin === base.origin;
+    } catch {
+      return undefined;
+    }
+    if (!sameOrigin || !rest.startsWith(`${base.pathname}/`)) return undefined;
+    return rest.slice(base.pathname.length);
   }
 
   async request(

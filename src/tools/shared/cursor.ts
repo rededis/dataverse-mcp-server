@@ -4,7 +4,16 @@
 // So the cursor carries the link's path only, without the base URL, and the
 // server sends it to its own environment after the same checks as a fresh
 // call. It is base64url, not encryption, and not signed: an agent can edit
-// it, and everything it could change is checked when it comes back.
+// it. What decides where the request goes and in whose name is checked when
+// it comes back: the entity set, the path, the page size. The query after
+// `?` is not: an edited cursor may carry options a fresh call cannot name
+// (`fetchXml`, `$apply`), but they reach the same entity set on the same
+// host with the caller's own identity, which a fresh call's `filter` and
+// `expand` already allow.
+//
+// The format is a contract with the agent that holds a cursor between
+// calls: a change of fields, or a lower DATAVERSE_MAX_PAGE_SIZE, turns
+// cursors already issued into "Invalid cursor" (ADR-0002, #193).
 
 import { randomBytes } from "node:crypto";
 import { assertPathStaysPut } from "../../client.js";

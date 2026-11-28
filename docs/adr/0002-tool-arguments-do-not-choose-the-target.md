@@ -186,8 +186,24 @@ of its own, `tool-not-in-role`, which no tool throws.
   refuses a cursor (`cursor`) whose path does not start with
   `/<entity_set>?` for the call's own, already checked, `entity_set`, before
   any request; the path then also passes rule 2's check and the entity set
-  rule 4's. The cursor is not signed: what an agent could change in it is
-  checked as in a fresh call.
+  rule 4's. The environment is compared parsed (scheme, host in any letter
+  case, port), the rest of the link as a string, so the link reaches
+  Dataverse unchanged.
+
+  The cursor is not signed. What decides where the request goes and in
+  whose name is checked when it comes back: the entity set, the path before
+  `?`, the page size against the maximum. The query after `?` is not: an
+  edited cursor may carry options a fresh call cannot name (`fetchXml`,
+  `$apply`). They reach the same entity set on the same host, in the
+  caller's own name, which a fresh call's `filter` and `expand` already allow, so
+  this rule holds; an allowlist of options would also refuse links whose
+  exact form Dataverse does not document.
+
+  The cursor's format (base64url of JSON `{path, pageSize, chain, page}`,
+  unknown fields refused) is a contract with the agent that holds it
+  between calls, within ADR-0001 §14's 0.x terms. Changing its fields, or
+  lowering `DATAVERSE_MAX_PAGE_SIZE`, turns cursors already issued into
+  `cursor` refusals; the agent starts the listing again.
 - Messages to the agent are unchanged. A value refused for its shape is kept
   on the error (`value`) only so the log can fingerprint it; it is never
   logged as it is.
