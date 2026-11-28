@@ -540,7 +540,12 @@ line is built:
   with `error: {class, reason}` for a record whose folder or file cannot be
   found. Neither logs Graph's text, a URL or a file name. The counters
   (`dataverseRequests`, `throttled`, `heldBack`, `retries`) stay Dataverse's:
-  Graph requests and Graph's throttling are not counted in them.
+  Graph requests and Graph's throttling are not counted in them. A read's
+  line also gives `inFlightBytes`, the bytes of the reads budget
+  (`documents.maxBytesInFlight`) taken when it started, this read included,
+  and `rssBytes`, the process's resident memory when it ended: what a read
+  costs is seen where it happens, with no memory log of its own. A read the
+  budget has no room for is `refused` with `check: "document-budget"`.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps

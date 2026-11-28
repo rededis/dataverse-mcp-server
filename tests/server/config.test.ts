@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  documentsBudget,
   expiredTokens,
   readListenSettings,
   readServerConfig,
@@ -476,6 +477,38 @@ describe("readServerConfig: documents", () => {
     ["an unknown key", { maxSize: 10 }, /Unrecognized key: "maxSize"/],
   ])("rejects %s", (_, documents, problem) => {
     expect(problemsOf(withDocuments(documents))).toMatch(problem);
+  });
+
+  it("reads the budget of reads at once, four files of the largest size by default", () => {
+    const set = readServerConfig(
+      withDocuments({ maxBytes: 1_048_576, maxBytesInFlight: 8_388_608 }),
+    );
+    expect(set.ok && documentsBudget(set.config.documents)).toEqual({
+      maxBytes: 1_048_576,
+      maxBytesInFlight: 8_388_608,
+    });
+    expect(documentsBudget({ maxBytes: 1_048_576 })).toEqual({
+      maxBytes: 1_048_576,
+      maxBytesInFlight: 4_194_304,
+    });
+    expect(documentsBudget(undefined)).toEqual({
+      maxBytes: 26_214_400,
+      maxBytesInFlight: 104_857_600,
+    });
+  });
+
+  it("rejects a budget below one file of the largest size, or above 4 GiB", () => {
+    expect(
+      problemsOf(
+        withDocuments({ maxBytes: 1_048_576, maxBytesInFlight: 1000 }),
+      ),
+    ).toMatch(/maxBytesInFlight: 1000 is below maxBytes \(1048576\)/);
+    expect(problemsOf(withDocuments({ maxBytesInFlight: 1000 }))).toMatch(
+      /below maxBytes \(26214400\)/,
+    );
+    expect(problemsOf(withDocuments({ maxBytesInFlight: 2 ** 33 }))).toMatch(
+      /whole number of bytes from 1 to 4294967296/,
+    );
   });
 
   it("rejects a limit no role can use", () => {

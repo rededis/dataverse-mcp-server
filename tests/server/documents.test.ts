@@ -42,12 +42,8 @@ let app: ReturnType<typeof createServerApp>;
 let errors: Error[];
 let storage: () => Response;
 
-beforeEach(() => {
-  lines = [];
-  dataverse = [];
-  graphRequests = [];
-  errors = [];
-  storage = () => new Response(CONTENT);
+/** A server whose document reads may hold `budgetBytes` at once. */
+function start(budgetBytes = 4 * 1024 * 1024) {
   const audit = new AuditLog(
     { write: (line) => lines.push(line) },
     "k".repeat(32),
@@ -76,12 +72,22 @@ beforeEach(() => {
       documents: {
         graph: fakeGraph({ [STORAGE_URL]: () => storage() }, graphRequests),
         maxBytes: 1024 * 1024,
+        maxBytesInFlight: budgetBytes,
       },
     }),
     audit,
     // What the operator's log would get.
     onerror: (error) => errors.push(error),
   });
+}
+
+beforeEach(() => {
+  lines = [];
+  dataverse = [];
+  graphRequests = [];
+  errors = [];
+  storage = () => new Response(CONTENT);
+  start();
 });
 afterEach(() => app.close());
 
@@ -173,6 +179,9 @@ describe("download_record_document on the server", () => {
       outcome: "ok",
       size: CONTENT.byteLength,
       path: call?.path,
+      // The budget this read took, and what the process held after it.
+      inFlightBytes: CONTENT.byteLength,
+      rssBytes: expect.any(Number),
     });
     const logged = JSON.stringify(lines);
     expect(logged).not.toContain(base64);
@@ -268,6 +277,67 @@ describe("download_record_document on the server", () => {
     expect(lines.filter((l) => l.resource === "record-document")).toEqual([
       expect.objectContaining({ outcome: "ok" }),
     ]);
+  });
+
+  // documents.maxBytesInFlight: room for one file of the fixture's size.
+  it("refuses a read that does not fit in the budget of reads at once, and frees it after", async () => {
+    await app.close();
+    start(CONTENT.byteLength);
+    let arrive: () => void = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    storage = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await arrived;
+            controller.enqueue(CONTENT);
+            controller.close();
+          },
+        }),
+      );
+    const first = await connect("dora-token");
+    const second = await connect("dora-token");
+    const pending = first.readResource({ uri: documentUri(ARGS) });
+    // The first read holds the budget once its download has started.
+    while (!graphRequests.some((r) => r.url === STORAGE_URL)) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await expect(
+      second.readResource({ uri: documentUri(ARGS) }),
+    ).rejects.toThrow(/busy reading other files/);
+    arrive();
+    await expect(pending).resolves.toBeDefined();
+    // Given back: the next read fits again.
+    storage = () => new Response(CONTENT);
+    await expect(
+      second.readResource({ uri: documentUri(ARGS) }),
+    ).resolves.toBeDefined();
+    await first.close();
+    await second.close();
+
+    const reads = lines.filter((l) => l.resource === "record-document");
+    expect(reads.map((l) => [l.outcome, l.check, l.inFlightBytes])).toEqual([
+      ["refused", "document-budget", CONTENT.byteLength],
+      ["ok", undefined, CONTENT.byteLength],
+      ["ok", undefined, CONTENT.byteLength],
+    ]);
+  });
+
+  it("gives the budget back when a read fails", async () => {
+    await app.close();
+    start(CONTENT.byteLength);
+    storage = () => new Response("nope", { status: 500 });
+    const client = await connect("dora-token");
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).rejects.toThrow();
+    storage = () => new Response(CONTENT);
+    await expect(
+      client.readResource({ uri: documentUri(ARGS) }),
+    ).resolves.toBeDefined();
+    await client.close();
   });
 
   it("gives a role without the group neither the tool nor the file", async () => {

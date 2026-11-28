@@ -76,6 +76,54 @@ export const linkDelivery: DocumentDelivery = {
   },
 };
 
+/**
+ * The bytes the server's document reads may hold at once
+ * (documents.maxBytesInFlight). A read takes its file's size before it
+ * downloads and gives it back however it ends; one that does not fit is
+ * refused at once, not queued, so no call waits unseen.
+ */
+export class DocumentReadBudget {
+  private inFlight = 0;
+
+  constructor(readonly maxBytesInFlight: number) {}
+
+  /** The bytes taken now, this read's included; or a refusal. */
+  take(bytes: number): { inFlightBytes: number; release(): void } {
+    if (this.inFlight + bytes > this.maxBytesInFlight) {
+      throw new DocumentBudgetError(
+        this.inFlight,
+        bytes,
+        this.maxBytesInFlight,
+      );
+    }
+    this.inFlight += bytes;
+    let released = false;
+    return {
+      inFlightBytes: this.inFlight,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.inFlight -= bytes;
+      },
+    };
+  }
+}
+
+/** A read refused because the others running hold the budget. */
+export class DocumentBudgetError extends RefusedError {
+  constructor(
+    /** The bytes the other reads held. */
+    readonly inFlightBytes: number,
+    bytes: number,
+    maxBytesInFlight: number,
+  ) {
+    super(
+      "document-budget",
+      `The server is busy reading other files: this one (${bytes} bytes) does not fit in its budget of ${maxBytesInFlight} bytes for reads at once, ${inFlightBytes} of which are taken. Try again shortly.`,
+    );
+  }
+}
+
 /** The request a resource URI names, decoded once. */
 export function documentRequestOf(
   variables: Record<string, string | string[]>,
@@ -107,12 +155,28 @@ export function documentRequestOf(
  * server handed out.
  */
 export async function readDocumentResource(
-  deps: LocateDeps,
+  deps: LocateDeps & { budget: DocumentReadBudget },
   uri: URL,
   request: DocumentRequest,
   ctx: ServerContext,
+  onBudget: (inFlightBytes: number) => void,
 ): Promise<{ result: ReadResourceResult; size: number }> {
   const document = await findRecordDocument(deps, request);
+  const taken = deps.budget.take(document.size);
+  onBudget(taken.inFlightBytes);
+  try {
+    return await readTaken(deps, uri, document, ctx);
+  } finally {
+    taken.release();
+  }
+}
+
+async function readTaken(
+  deps: LocateDeps,
+  uri: URL,
+  document: Awaited<ReturnType<typeof findRecordDocument>>,
+  ctx: ServerContext,
+): Promise<{ result: ReadResourceResult; size: number }> {
   // One buffer of the reported size, grown only if more arrives: the file
   // is held once, then as base64.
   let buffer = Buffer.allocUnsafe(document.size);

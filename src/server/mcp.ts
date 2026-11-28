@@ -23,6 +23,8 @@ import {
   resultFields,
 } from "./audit.js";
 import {
+  DocumentBudgetError,
+  DocumentReadBudget,
   documentRequestOf,
   linkDelivery,
   readDocumentResource,
@@ -38,8 +40,15 @@ export interface ServerFactoryDeps
   audit: AuditLog;
   /** DATAVERSE_CURSOR_KEY. */
   cursorKey: string;
-  /** Graph and the size limit, when a role has the documents-download group. */
-  documents?: { graph: GraphClient; maxBytes: number };
+  /**
+   * Graph, the size limit and the budget of reads at once, when a role has
+   * the documents-download group.
+   */
+  documents?: {
+    graph: GraphClient;
+    maxBytes: number;
+    maxBytesInFlight: number;
+  };
 }
 
 // A tool name as MCP allows it; anything else in the body is fingerprinted.
@@ -71,6 +80,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
   const { client, version, entityPrefix, solutionName, audit, documents } =
     deps;
   const pageSize = deps.pageSize ?? HTTP_PAGE_SIZE;
+  // One budget for the process: every request's reads draw on it.
+  const budget =
+    documents && new DocumentReadBudget(documents.maxBytesInFlight);
   // The entity sets found so far, shared by every request's catalog.
   const knownEntitySets = new Set<string>();
   const groups = Object.keys(SERVER_TOOL_GROUPS) as ServerToolGroup[];
@@ -98,7 +110,8 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       entitySets: new EntitySetCatalog(lookups, knownEntitySets),
       ...(documents && {
         documents: {
-          ...documents,
+          graph: documents.graph,
+          maxBytes: documents.maxBytes,
           delivery: linkDelivery,
           applicationClient: lookups,
         },
@@ -177,11 +190,12 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     const readDeps = caller.role.groups.includes("documents-download")
       ? documents
       : undefined;
-    if (readDeps) {
+    if (readDeps && budget) {
       registerDocumentResource(server, async (uri, variables, readCtx) => {
         const start = new Date();
         const end = audit.begin();
         let fields: Record<string, unknown> = {};
+        let inFlightBytes: number | undefined;
         const line = (ending: Record<string, unknown>) =>
           audit.write(
             {
@@ -191,6 +205,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
               resource: "record-document",
               ...fields,
               ...ending,
+              ...(inFlightBytes !== undefined && { inFlightBytes }),
+              // What the read cost the process, base64 and response included.
+              rssBytes: process.memoryUsage().rss,
               ...metrics.summary(),
             },
             start,
@@ -209,15 +226,22 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
               entitySets: toolDeps.entitySets,
               graph: readDeps.graph,
               maxBytes: readDeps.maxBytes,
+              budget,
               signal: readCtx.mcpReq.signal,
             },
             uri,
             request,
             readCtx,
+            (taken) => {
+              inFlightBytes = taken;
+            },
           );
           line({ outcome: "ok", size });
           return result;
         } catch (error) {
+          if (error instanceof DocumentBudgetError) {
+            inFlightBytes = error.inFlightBytes;
+          }
           line(outcomeOf(error, audit.key));
           throw error;
         } finally {

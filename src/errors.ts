@@ -191,6 +191,7 @@ export type RefusalCheck =
   | "identity-headers"
   | "document-path"
   | "document-size"
+  | "document-budget"
   | "cursor";
 
 /**

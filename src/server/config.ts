@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readWholeNumber } from "../config.js";
 import type { Permissions } from "../tools/permissions.js";
 import type { ServerToolGroup } from "../tools/server-groups.js";
+import { DEFAULT_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { OPERATION_NAME } from "../tools/shared/operations.js";
 import { ENTITY_SET_NAME } from "../tools/shared/paths.js";
 
@@ -36,6 +37,23 @@ export interface Role {
 interface DocumentsConfig {
   /** Files above this size are refused; DEFAULT_DOCUMENT_MAX_BYTES when absent. */
   maxBytes?: number;
+  /**
+   * The bytes all document reads running at once may hold; four times
+   * maxBytes when absent (documentsBudget).
+   */
+  maxBytesInFlight?: number;
+}
+
+/** documents.maxBytesInFlight when absent: four files of the largest size. */
+export function documentsBudget(documents: DocumentsConfig | undefined): {
+  maxBytes: number;
+  maxBytesInFlight: number;
+} {
+  const maxBytes = documents?.maxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES;
+  return {
+    maxBytes,
+    maxBytesInFlight: documents?.maxBytesInFlight ?? 4 * maxBytes,
+  };
 }
 
 /** The server's JSON config file. Changes apply on restart. */
@@ -125,11 +143,20 @@ const TOKEN = z.strictObject({
  */
 const MAX_SERVER_DOCUMENT_MAX_BYTES = 256 * 1024 * 1024;
 const MAX_BYTES_EXPECTED = `expected a whole number of bytes from 1 to ${MAX_SERVER_DOCUMENT_MAX_BYTES}`;
+// A sanity limit against typos, like the others: sixteen files of the
+// largest size the server allows.
+const MAX_BYTES_IN_FLIGHT = 4 * 1024 * 1024 * 1024;
+const IN_FLIGHT_EXPECTED = `expected a whole number of bytes from 1 to ${MAX_BYTES_IN_FLIGHT}`;
 const DOCUMENTS = z.strictObject({
   maxBytes: z
     .int(MAX_BYTES_EXPECTED)
     .min(1, MAX_BYTES_EXPECTED)
     .max(MAX_SERVER_DOCUMENT_MAX_BYTES, MAX_BYTES_EXPECTED)
+    .optional(),
+  maxBytesInFlight: z
+    .int(IN_FLIGHT_EXPECTED)
+    .min(1, IN_FLIGHT_EXPECTED)
+    .max(MAX_BYTES_IN_FLIGHT, IN_FLIGHT_EXPECTED)
     .optional(),
 });
 
@@ -250,6 +277,14 @@ export function readServerConfig(
     ...(documents && !downloads
       ? [
           'documents: has no effect without the "documents-download" group in a role',
+        ]
+      : []),
+    // A budget below one file of the largest size would refuse that file
+    // every time.
+    ...(documents?.maxBytesInFlight !== undefined &&
+    documents.maxBytesInFlight < documentsBudget(documents).maxBytes
+      ? [
+          `documents.maxBytesInFlight: ${documents.maxBytesInFlight} is below maxBytes (${documentsBudget(documents).maxBytes}), so the largest file could never be read`,
         ]
       : []),
     ...Object.entries(roles).flatMap(([name, role]) =>

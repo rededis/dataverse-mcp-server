@@ -5,10 +5,10 @@ import {
   createGraphClient,
   readDataverseSettings,
 } from "../dataverse.js";
-import { DEFAULT_DOCUMENT_MAX_BYTES } from "../tools/shared/documents.js";
 import { createServerApp, MCP_PATH } from "./app.js";
 import { AuditLog, JsonLinesAuditLogger } from "./audit.js";
 import {
+  documentsBudget,
   downloadsDocuments,
   expiredTokens,
   readListenSettings,
@@ -92,8 +92,7 @@ const { entityPrefix, solutionName, pageSize } = dataverse.settings;
 const documents = downloadsDocuments(serverConfig.config.roles)
   ? {
       graph: createGraphClient(dataverse.settings),
-      maxBytes:
-        serverConfig.config.documents?.maxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES,
+      ...documentsBudget(serverConfig.config.documents),
     }
   : undefined;
 const app = createServerApp({
