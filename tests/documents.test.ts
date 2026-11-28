@@ -156,6 +156,7 @@ describe("findRecordDocument", () => {
         metadata: {
           value: [
             {
+              EntitySetName: "accounts",
               LogicalName: "account",
               PrimaryIdAttribute: "accountid",
               IsDocumentManagementEnabled: false,

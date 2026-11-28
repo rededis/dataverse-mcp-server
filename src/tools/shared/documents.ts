@@ -9,11 +9,12 @@ import type { ServerContext } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../../client.js";
 import { RefusedError } from "../../errors.js";
 import { type GraphClient, GraphError } from "../../graph.js";
-import { escapeODataString } from "./odata.js";
 import {
   assertEntitySetName,
   assertRecordId,
   type EntitySetCatalog,
+  findEntitySet,
+  unknownEntitySet,
 } from "./paths.js";
 
 /** The size limit when none is configured: 25 MiB. */
@@ -168,22 +169,18 @@ async function resolveRecordFolder(
   assertRecordId(id);
   await entitySets?.assertExists(entitySet);
 
-  const filter = `EntitySetName eq '${escapeODataString(entitySet)}'`;
-  const metadata = (await client.get(
-    `/EntityDefinitions?$select=LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled&$filter=${encodeURIComponent(filter)}`,
-  )) as {
-    value?: {
-      LogicalName?: string;
-      PrimaryIdAttribute?: string;
-      IsDocumentManagementEnabled?: boolean;
-    }[];
-  };
-  const table = metadata.value?.[0];
-  if (!table?.PrimaryIdAttribute) {
-    throw new RefusedError(
-      "unknown-entity-set",
-      `Unknown entity set: '${entitySet}'. Use the plural entity set name, e.g. 'accounts' (list_entities shows them).`,
-    );
+  const table = await findEntitySet<{
+    EntitySetName?: string;
+    LogicalName?: string;
+    PrimaryIdAttribute?: string;
+    IsDocumentManagementEnabled?: boolean;
+  }>(
+    client,
+    entitySet,
+    "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled",
+  );
+  if (!table?.LogicalName || !table.PrimaryIdAttribute) {
+    throw unknownEntitySet(entitySet);
   }
   if (!table.IsDocumentManagementEnabled) {
     throw new DocumentError(
