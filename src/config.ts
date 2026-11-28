@@ -149,8 +149,12 @@ export function readPageSizeSettings(
     max: read("DATAVERSE_MAX_PAGE_SIZE", defaults.max),
   };
   if (problems.length === 0 && settings.default > settings.max) {
+    // Name the value that was not set as the default it is, so the message
+    // does not quote a variable the operator never wrote.
+    const named = (name: string, value: number) =>
+      env[name] ? `${name}=${value}` : `the default ${name} of ${value}`;
     problems.push(
-      `DATAVERSE_DEFAULT_PAGE_SIZE=${settings.default} is above DATAVERSE_MAX_PAGE_SIZE=${settings.max}`,
+      `${named("DATAVERSE_DEFAULT_PAGE_SIZE", settings.default)} is above ${named("DATAVERSE_MAX_PAGE_SIZE", settings.max)}`,
     );
   }
   return { settings, problems };

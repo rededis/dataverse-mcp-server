@@ -123,7 +123,12 @@ describe("readDataverseSettings", () => {
     // Above the HTTP server's own maximum of 200.
     [
       { DATAVERSE_DEFAULT_PAGE_SIZE: "300" },
-      "DATAVERSE_DEFAULT_PAGE_SIZE=300 is above DATAVERSE_MAX_PAGE_SIZE=200",
+      "DATAVERSE_DEFAULT_PAGE_SIZE=300 is above the default DATAVERSE_MAX_PAGE_SIZE of 200",
+    ],
+    // Below the HTTP server's own default of 50.
+    [
+      { DATAVERSE_MAX_PAGE_SIZE: "20" },
+      "the default DATAVERSE_DEFAULT_PAGE_SIZE of 50 is above DATAVERSE_MAX_PAGE_SIZE=20",
     ],
   ])("refuses the page sizes %j", (env, problem) => {
     const result = readDataverseSettings(
