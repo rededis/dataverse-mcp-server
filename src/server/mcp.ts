@@ -29,6 +29,8 @@ export interface ServerFactoryDeps
   client: DataverseClient;
   version: string;
   audit: AuditLog;
+  /** DATAVERSE_CURSOR_KEY. */
+  cursorKey: string;
 }
 
 // A tool name as MCP allows it; anything else in the body is fingerprinted.
@@ -75,6 +77,7 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       entityPrefix,
       solutionName,
       pageSize,
+      cursorKey: deps.cursorKey,
       permissions: caller.role.permissions,
       // Looked up as the application user: whether a table exists is not a
       // question of the caller's privileges. The lookup is the call's own

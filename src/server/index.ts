@@ -88,6 +88,7 @@ const app = createServerApp({
     entityPrefix,
     solutionName,
     pageSize,
+    cursorKey: listen.settings.cursorKey,
     version,
     audit,
   }),

@@ -10,6 +10,7 @@ import { createDataverseClient, readDataverseSettings } from "./dataverse.js";
 import { registerSetupTool } from "./setup.js";
 import { registerAllTools } from "./tools/all.js";
 import { stdioPermissions } from "./tools/permissions.js";
+import { newCursorKey } from "./tools/shared/cursor.js";
 
 const projectRoot = resolve(__dirname, "..");
 const cwdEnvPath = resolve(process.cwd(), ".env");
@@ -59,6 +60,9 @@ function chooseTools(): (server: McpServer) => void {
 
   const client = createDataverseClient(settings);
   const { entityPrefix, solutionName, allowDelete, pageSize } = settings;
+  // One process serves one client, so its cursors need no key from outside;
+  // they end with the process.
+  const cursorKey = newCursorKey();
 
   return (server) =>
     registerAllTools(server, {
@@ -66,6 +70,7 @@ function chooseTools(): (server: McpServer) => void {
       entityPrefix,
       solutionName,
       pageSize,
+      cursorKey,
       permissions: stdioPermissions(allowDelete),
       deleteStubs: true,
     });

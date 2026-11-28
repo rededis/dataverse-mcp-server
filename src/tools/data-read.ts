@@ -122,6 +122,13 @@ export function registerDataReadTools(
 ): void {
   const { client, entitySets } = deps;
   const pageSize = deps.pageSize ?? STDIO_PAGE_SIZE;
+  // Both entry points pass a key; only a test that never pages leaves it out.
+  const cursorKey = (): string => {
+    if (!deps.cursorKey) {
+      throw new Error("query_records was registered without a cursor key");
+    }
+    return deps.cursorKey;
+  };
   server.registerTool(
     "query_records",
     {
@@ -143,7 +150,7 @@ export function registerDataReadTools(
       let listing: Listing;
       if (cursor !== undefined) {
         // Refused before any request, the entity-set lookup included.
-        const next = readCursor(cursor, entity_set, pageSize.max);
+        const next = readCursor(cursor, entity_set, pageSize.max, cursorKey());
         await entitySets?.assertExists(entity_set);
         ({ path, ...listing } = next);
       } else {
@@ -195,13 +202,16 @@ export function registerDataReadTools(
             "Dataverse returned a next page link outside the configured environment; no cursor was issued.",
           );
         }
-        nextCursor = encodeCursor({
-          path: nextPath,
-          // Set whenever top is not: a call with top gets no cursor.
-          pageSize: listing.pageSize as number,
-          chain: listing.chain,
-          page: listing.page + 1,
-        });
+        nextCursor = encodeCursor(
+          {
+            path: nextPath,
+            // Set whenever top is not: a call with top gets no cursor.
+            pageSize: listing.pageSize as number,
+            chain: listing.chain,
+            page: listing.page + 1,
+          },
+          cursorKey(),
+        );
         response = { records, more: true };
       } else {
         response = { records, more: false };

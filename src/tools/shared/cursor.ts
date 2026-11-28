@@ -2,21 +2,20 @@
 // `@odata.nextLink` must be sent back unchanged, but a URL taken from a tool
 // argument would let the agent choose the host the token goes to (ADR-0002).
 // So the cursor carries the link's path only, without the base URL, and the
-// server sends it to its own environment after the same checks as a fresh
-// call. It is base64url, not encryption, and not signed: an agent can edit
-// it. What decides where the request goes and in whose name is checked when
-// it comes back: the entity set, the path, the page size. The query after
-// `?` is not: an edited cursor may carry options a fresh call cannot name
-// (`fetchXml`, `$apply`), but they reach the same entity set on the same
-// host with the caller's own identity, which a fresh call's `filter` and
-// `expand` already allow.
+// server sends it to its own environment.
+//
+// The cursor is signed with an HMAC under the server's key: one the server
+// did not issue, or one changed in any way, is refused before any request.
+// An unsigned cursor would let an agent send what no fresh call can, such as
+// a `fetchXml` query against a table another tool guards. It is base64url,
+// not encryption: an agent can read the query in it, which it wrote itself.
 //
 // The format is a contract with the agent that holds a cursor between
-// calls: a change of fields turns cursors already issued into "Invalid
-// cursor", and so does a DATAVERSE_MAX_PAGE_SIZE lowered below their page
-// size (ADR-0002, #193).
+// calls: a change of fields or of the key turns cursors already issued into
+// "Invalid cursor", and so does a DATAVERSE_MAX_PAGE_SIZE lowered below their
+// page size (ADR-0002, #193).
 
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { assertPathStaysPut } from "../../client.js";
 import { RefusedError } from "../../errors.js";
 import type { Listing } from "../../http.js";
@@ -32,15 +31,26 @@ export interface Cursor extends Required<Listing> {
 }
 
 const CHAIN = /^[0-9a-f]{16}$/;
-const BASE64URL = /^[A-Za-z0-9_-]+$/;
+// The payload, a dot, the signature: both base64url.
+const SIGNED = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 /** A new listing's id: 16 hex digits. */
 export function newChain(): string {
   return randomBytes(8).toString("hex");
 }
 
-export function encodeCursor(cursor: Cursor): string {
-  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+/** The stdio package's key: one per process, since one process serves it. */
+export function newCursorKey(): string {
+  return randomBytes(32).toString("hex");
+}
+
+function sign(payload: string, key: string): Buffer {
+  return createHmac("sha256", key).update(payload).digest();
+}
+
+export function encodeCursor(cursor: Cursor, key: string): string {
+  const payload = Buffer.from(JSON.stringify(cursor)).toString("base64url");
+  return `${payload}.${sign(payload, key).toString("base64url")}`;
 }
 
 // The messages never quote the cursor: it holds `$filter` literals and
@@ -48,14 +58,24 @@ export function encodeCursor(cursor: Cursor): string {
 function refuse(problem: string): never {
   throw new RefusedError(
     "cursor",
-    `Invalid cursor: ${problem}. Pass the cursor exactly as the previous query_records call returned it, with the same entity_set.`,
+    `Invalid cursor: ${problem}. Pass the cursor exactly as the previous query_records call returned it, with the same entity_set; if that fails, start the query again without cursor.`,
   );
 }
 
-function parse(text: string): unknown {
-  if (!BASE64URL.test(text)) refuse("not base64url");
+function verified(text: string, key: string): unknown {
+  const [, payload = "", signature = ""] = SIGNED.exec(text) ?? [];
+  const expected = sign(payload, key);
+  const given = Buffer.from(signature, "base64url");
+  // A server restart (on stdio) or a new key issues new signatures.
+  if (
+    !payload ||
+    given.length !== expected.length ||
+    !timingSafeEqual(given, expected)
+  ) {
+    refuse("this server did not issue it, or it was changed");
+  }
   try {
-    return JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   } catch {
     refuse("not a cursor");
   }
@@ -65,16 +85,18 @@ const isWhole = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value);
 
 /**
- * The cursor of a call to `entitySet`, checked as a fresh call would be: its
- * path stays on that entity set and passes the client's path check, and its
- * page size is within the maximum. Throws a RefusedError before any request.
+ * The cursor of a call to `entitySet`: signed under `key`, and continuing a
+ * query of that entity set, whose name the call checks as any other. The
+ * checks of its fields behind the signature cost nothing and hold if a key
+ * leaks. Throws a RefusedError before any request.
  */
 export function readCursor(
   text: string,
   entitySet: string,
   maxPageSize: number,
+  key: string,
 ): Cursor {
-  const value = parse(text);
+  const value = verified(text, key);
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     refuse("not a cursor");
   }
@@ -83,6 +105,8 @@ export function readCursor(
     unknown
   >;
   if (Object.keys(rest).length > 0) refuse("unexpected fields");
+  // A signed cursor of another entity set is genuine, but the call's role
+  // and audit line name the entity_set argument, so the two must agree.
   if (typeof path !== "string" || !path.startsWith(`/${entitySet}?`)) {
     refuse(`it does not continue a query of '${entitySet}'`);
   }

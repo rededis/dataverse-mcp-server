@@ -80,7 +80,11 @@ describe("refusals name their check", () => {
     ],
     // No value: the cursor holds filter literals and record ids, and is not
     // even fingerprinted.
-    ["cursor", () => readCursor("e30", "accounts", 5000), undefined],
+    [
+      "cursor",
+      () => readCursor("e30", "accounts", 5000, "k".repeat(32)),
+      undefined,
+    ],
   ])("%s", (check, run, value) => {
     const error = refusal(run);
     expect(error.check).toBe(check);

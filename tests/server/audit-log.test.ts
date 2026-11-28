@@ -143,6 +143,7 @@ function createApp() {
       ),
     ),
     createServer: createServerFactory({
+      cursorKey: "cursor-key-for-tests-0123456789abcdef",
       client,
       version: "0.0.0-test",
       audit,

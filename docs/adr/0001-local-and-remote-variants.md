@@ -499,6 +499,9 @@ line is built:
 - `DATAVERSE_AUDIT_KEY` is optional; set, it must be at least 32 characters,
   or the server does not start. A short key could be found by trying keys
   against a known value. Changing the key ends matching against older lines.
+  `DATAVERSE_CURSOR_KEY`, the key of `query_records`' cursors (#193,
+  ADR-0002), is required, with the same minimum; it is a key of its own, so
+  that changing one does not change the other's.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps
@@ -512,9 +515,9 @@ random, the same on every page of one listing) and `page` (1, 2, …).
 `records` and `more` stay per call: one call is one Dataverse request for
 rows. The cursor that continues a listing is never logged, nor any part of
 it: it holds the query's `$filter` literals and the record ids of the paging
-cookie. `chain` and `page` travel in that cursor, which is not signed, so an
-agent can forge them: they link the lines of honest traffic, and prove
-nothing. The tool hands them to the request for rows, and the client
+cookie. `chain` and `page` travel in that cursor, which the server signs
+(ADR-0002), so an agent cannot forge them without the key: the lines of one
+listing are the lines with its `chain`. The tool hands them to the request for rows, and the client
 reports them to the call's observer with that request's `records` and
 `more`: the channel those already took, so the tools still know nothing
 of the audit log.

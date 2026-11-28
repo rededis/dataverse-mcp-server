@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { ZodType } from "zod";
 import type { DataverseAuth } from "../src/auth.js";
@@ -106,6 +107,7 @@ describe("EntitySetCatalog", () => {
 describe("query_records paging", () => {
   const ORG = "https://org.crm.dynamics.com";
   const BASE = `${ORG}/api/data/v9.2`;
+  const KEY = "cursor-key-for-tests-0123456789abcdef";
 
   /** A real client over a fake Dataverse that answers each request in turn. */
   function paged(pages: Array<{ value: unknown[]; next?: string }>) {
@@ -139,6 +141,7 @@ describe("query_records paging", () => {
     const server = createMockServer();
     registerDataReadTools(server, {
       client,
+      cursorKey: KEY,
       ...(pageSize && { pageSize }),
       ...(entitySets && { entitySets }),
     });
@@ -231,7 +234,9 @@ describe("query_records paging", () => {
       entity_set: "accounts",
       page_size: 1,
     });
-    const decoded = Buffer.from(cursor!, "base64url").toString("utf8");
+    const [payload, signature] = cursor!.split(".");
+    expect(signature).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const decoded = Buffer.from(payload!, "base64url").toString("utf8");
     expect(decoded).not.toContain("org.crm.dynamics.com");
     expect(JSON.parse(decoded)).toEqual({
       path: "/accounts?$skiptoken=abc",
@@ -250,16 +255,24 @@ describe("query_records paging", () => {
     ).rejects.toThrow(/outside the configured environment/);
   });
 
+  const fieldsOf = (fields: Record<string, unknown>) => ({
+    path: "/accounts?$skiptoken=abc",
+    pageSize: 10,
+    chain: "0123456789abcdef",
+    page: 2,
+    ...fields,
+  });
+  const base64url = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const signed = (payload: string, key = KEY) =>
+    `${payload}.${createHmac("sha256", key).update(payload).digest("base64url")}`;
+  /** A cursor this server could have issued, with any fields. */
   const cursorOf = (fields: Record<string, unknown>) =>
-    Buffer.from(
-      JSON.stringify({
-        path: "/accounts?$skiptoken=abc",
-        pageSize: 10,
-        chain: "0123456789abcdef",
-        page: 2,
-        ...fields,
-      }),
-    ).toString("base64url");
+    signed(base64url(fieldsOf(fields)));
+  // What an agent can make without the key.
+  const forged = (fields: Record<string, unknown>) =>
+    `${base64url(fieldsOf(fields))}.${"A".repeat(43)}`;
+  const genuine = cursorOf({});
 
   it.each([
     ["another entity set", cursorOf({ path: "/contacts?$skiptoken=abc" })],
@@ -275,7 +288,26 @@ describe("query_records paging", () => {
     ["page 1", cursorOf({ page: 1 })],
     ["an extra field", cursorOf({ url: "https://evil.example" })],
     ["characters outside base64url", "not a cursor!"],
-    ["no JSON in it", Buffer.from("{").toString("base64url")],
+    ["no JSON in it", signed(Buffer.from("{").toString("base64url"))],
+    // #193, P1 from review: a forged cursor sent a FetchXML query to a
+    // table another tool guards.
+    [
+      "a forged FetchXML query",
+      forged({
+        path: `/accounts?fetchXml=${encodeURIComponent("<fetch><entity name='account'/></fetch>")}`,
+      }),
+    ],
+    ["no signature", base64url(fieldsOf({}))],
+    [
+      "another key's signature",
+      signed(base64url(fieldsOf({})), "x".repeat(32)),
+    ],
+    [
+      "a payload changed after signing",
+      `${base64url(fieldsOf({ pageSize: 11 }))}.${genuine.split(".")[1]}`,
+    ],
+    ["a cut signature", genuine.slice(0, -1)],
+    ["the old unsigned format", base64url(fieldsOf({}))],
   ])("refuses a cursor with %s before any request", async (_, cursor) => {
     const { client, requests } = paged([]);
     const lookups = { get: vi.fn() };

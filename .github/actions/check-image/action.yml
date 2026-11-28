@@ -31,6 +31,7 @@ runs:
           -e DATAVERSE_TENANT_ID=check -e DATAVERSE_CLIENT_ID=check \
           -e DATAVERSE_CLIENT_SECRET=check -e DATAVERSE_RESOURCE_URL=https://check.invalid \
           -e DATAVERSE_SERVER_CONFIG=/config/server.json \
+          -e DATAVERSE_CURSOR_KEY=check-cursor-key-0123456789abcdefghij \
           -v "$RUNNER_TEMP/check-config.json:/config/server.json:ro" \
           "$IMAGE"
         # 30 tries at /health, a second apart (each up to 5 s if it hangs);
