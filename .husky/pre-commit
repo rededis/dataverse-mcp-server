@@ -1,2 +1,3 @@
 #!/usr/bin/env sh
-npm run check
+# Only what is cheap; tests, builds and the rest run in CI (npm run check).
+npm run lint && npm run typecheck
