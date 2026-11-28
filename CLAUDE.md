@@ -7,6 +7,18 @@ Published to npm as `@rededis/dataverse-mcp-server`.
 
 This repository is public. Everything posted to GitHub — issues, PR descriptions, review comments, thread replies, commit messages — is readable by anyone and stays indexed after deletion. Never put Dataverse data there: record contents, org or environment URLs, tenant and client IDs, user names, emails or IDs, names of tables and records from a real org, tokens, log excerpts with any of these. Write "a test table in the dev org", "a contact", "the application user" instead. Check drafts for this before publishing them. Write everything posted to GitHub in English, the language of this repository.
 
+## Pull request review comments
+
+These rules apply to reviews in `rededis/dataverse-mcp-server`. Reviewers and the PR author use the same account, so the source must be clear.
+
+- Start the body of every review comment with `Reviewer session (<skill or model>)`, followed by a blank line and the finding.
+- Never start a comment with `Fixed in`, `Not fixing:`, or `Moved to`: these are reserved for the PR author's decisions.
+- Do not reply in others' threads or resolve threads.
+- Put one finding per inline comment on a line in the diff of the current HEAD. Submit all findings together as a review using `POST /repos/<repo>/pulls/<pr>/reviews`, with `event` set to `COMMENT` and `commit_id` set to the reviewed SHA.
+- Before submitting, read existing open threads and reviews, including CodeRabbit's, and do not duplicate their findings. If a finding adds to an existing one, say so.
+- Begin each finding with its priority: `[P1]`, `[P2]`, or `[P3]`. State explicitly when it has not been verified against a live Dataverse environment.
+- Write in English and follow the public repository rules above: never include Dataverse data.
+
 ## Tool descriptions
 
 A tool's description and its fields' `.describe()` texts are the contract the agent reads. When you change what a tool does, rewrite every text that describes it in the same change: its description, its fields, other tools' descriptions that name it (`grep -rn '<tool_name>' src/tools`) and its line in the README table. A sentence that describes a limitation an open issue will remove carries a `// Remove … when #NN lands.` comment above it; the change that closes #NN deletes the sentence.
