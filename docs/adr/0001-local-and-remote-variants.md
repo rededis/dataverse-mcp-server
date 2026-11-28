@@ -535,7 +535,9 @@ line is built:
   is `refused` with `check: "resource-not-in-role"`. Two outcomes are added:
   `graph-error` with `error: {class, reason, status}`, and `document-error`
   with `error: {class, reason}` for a record whose folder or file cannot be
-  found. Neither logs Graph's text, a URL or a file name.
+  found. Neither logs Graph's text, a URL or a file name. The counters
+  (`dataverseRequests`, `throttled`, `heldBack`, `retries`) stay Dataverse's:
+  Graph requests and Graph's throttling are not counted in them.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps

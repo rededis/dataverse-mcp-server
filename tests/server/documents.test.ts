@@ -240,6 +240,35 @@ describe("download_record_document on the server", () => {
     });
   });
 
+  // The SDK matches the URI as the URL parser writes it: a scheme in upper
+  // case is the same scheme, and `..` is resolved first.
+  it("audits a read as the SDK sees its URI", async () => {
+    const alice = await connect("alice-token");
+    await expect(
+      alice.readResource({
+        uri: documentUri(ARGS).replace(
+          "dataverse-document",
+          "DATAVERSE-DOCUMENT",
+        ),
+      }),
+    ).rejects.toThrow();
+    await alice.close();
+    expect(lines.find((l) => l.resource === "record-document")).toMatchObject({
+      token: "alice",
+      check: "resource-not-in-role",
+    });
+
+    lines.length = 0;
+    const dora = await connect("dora-token");
+    await dora.readResource({
+      uri: documentUri(ARGS).replace("///accounts/", "///x/../accounts/"),
+    });
+    await dora.close();
+    expect(lines.filter((l) => l.resource === "record-document")).toEqual([
+      expect.objectContaining({ outcome: "ok" }),
+    ]);
+  });
+
   it("gives a role without the group neither the tool nor the file", async () => {
     const client = await connect("alice-token");
     const tools = (await client.listTools()).tools.map((t) => t.name);

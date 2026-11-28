@@ -127,10 +127,20 @@ describe("readDocumentDownloadSettings", () => {
     ).toBe(false);
   });
 
+  // A wrong limit for a tool that is off does not stop the other tools.
+  it("ignores a wrong limit while download is off", () => {
+    expect(
+      readDocumentDownloadSettings({ DATAVERSE_DOCUMENT_MAX_BYTES: "25MB" })
+        .problems,
+    ).toEqual([]);
+  });
+
   it.each(["0", "25MB", "2000000000"])("reports a limit of %j", (value) => {
     expect(
-      readDocumentDownloadSettings({ DATAVERSE_DOCUMENT_MAX_BYTES: value })
-        .problems,
+      readDocumentDownloadSettings({
+        DATAVERSE_DOCUMENTS_DOWNLOAD: "true",
+        DATAVERSE_DOCUMENT_MAX_BYTES: value,
+      }).problems,
     ).toEqual([
       expect.stringContaining(`DATAVERSE_DOCUMENT_MAX_BYTES=${value}`),
     ]);
@@ -176,7 +186,7 @@ describe("saveToDisk", () => {
 
   it("leaves no partial file when the file arrives short", async () => {
     const graph = fakeGraph({
-      [STORAGE_URL]: () => new Response(CONTENT.slice(0, 100)),
+      [STORAGE_URL]: () => chunked(CONTENT.slice(0, 100)),
     });
     await expect(save(graph)).rejects.toMatchObject({ reason: "truncated" });
     expect(readdirSync(folder)).toEqual([]);

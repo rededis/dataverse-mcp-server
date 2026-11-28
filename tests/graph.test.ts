@@ -3,6 +3,7 @@ import { GraphClient, GraphError } from "../src/graph.js";
 import {
   CONTENT,
   CONTENT_URL,
+  chunked,
   fakeGraph,
   type GraphRequest,
   STORAGE_URL,
@@ -174,9 +175,22 @@ describe("GraphClient", () => {
     expect((error as Error).message).not.toContain("secret-site-id");
   });
 
-  it("fails a file that arrives shorter than Graph reported", async () => {
+  // SharePoint may serve an Office file at another length than its item's
+  // size; the length it announces is the one to hold it to.
+  it("accepts a body as long as the content response announced", async () => {
     const graph = fakeGraph({
-      [STORAGE_URL]: () => new Response(CONTENT.slice(0, 100)),
+      [STORAGE_URL]: () =>
+        new Response(CONTENT.slice(0, 100), {
+          headers: { "Content-Length": "100" },
+        }),
+    });
+    expect((await download(graph)).byteLength).toBe(100);
+  });
+
+  it("fails a file that arrives shorter than Graph reported", async () => {
+    // A stream announces no length.
+    const graph = fakeGraph({
+      [STORAGE_URL]: () => chunked(CONTENT.slice(0, 100)),
     });
     const error = await download(graph).catch((e: unknown) => e);
     expect(error).toMatchObject({ reason: "truncated" });

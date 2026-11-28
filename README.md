@@ -236,7 +236,7 @@ What is checked:
 To enable it:
 
 1. Give the app registration a Graph **application** permission. Recommended: **Sites.Selected** with a `read` grant on the SharePoint site that holds the documents (the one in the Dataverse document management settings). Admin consent is needed for the permission, and the grant is made by a SharePoint administrator, e.g. `POST https://graph.microsoft.com/v1.0/sites/{site-id}/permissions` with `{"roles": ["read"], "grantedToIdentities": [{"application": {"id": "<client id>", "displayName": "<name>"}}]}`, or `Grant-PnPAzureADAppSitePermission -Permissions Read`. The broader alternative is **Sites.Read.All**, which reads every site of the tenant. Never grant write: the server needs none.
-2. stdio: set `DATAVERSE_DOCUMENTS_DOWNLOAD=true`, and optionally `DATAVERSE_DOCUMENT_MAX_BYTES`. The HTTP server: add `documents-download` to a role's `groups`, and optionally set the limit in the config file as `"documents": { "maxBytes": 26214400 }` (1 byte to 1 GiB). The server holds a file in memory while it serves it, about a third larger as base64, so keep the limit to what its memory allows.
+2. stdio: set `DATAVERSE_DOCUMENTS_DOWNLOAD=true`, and optionally `DATAVERSE_DOCUMENT_MAX_BYTES`. The HTTP server: add `documents-download` to a role's `groups`, and optionally set the limit in the config file as `"documents": { "maxBytes": 26214400 }` (1 byte to 1 GiB). The server holds a file in memory while it serves it: the file itself, then as base64 and in the response, about three times its size at the peak, for each read running at once. Keep the limit to what its memory allows.
 
 ### Build
 

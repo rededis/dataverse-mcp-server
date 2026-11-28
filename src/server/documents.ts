@@ -113,14 +113,25 @@ export async function readDocumentResource(
   ctx: ServerContext,
 ): Promise<{ result: ReadResourceResult; size: number }> {
   const document = await findRecordDocument(deps, request);
-  const chunks: Uint8Array[] = [];
+  // One buffer of the reported size, grown only if more arrives: the file
+  // is held once, then as base64.
+  let buffer = Buffer.allocUnsafe(document.size);
+  let length = 0;
   const size = await readDocument(
     deps.graph,
     document,
     deps.maxBytes,
     ctx,
     (chunk) => {
-      chunks.push(chunk);
+      if (length + chunk.byteLength > buffer.byteLength) {
+        const grown = Buffer.allocUnsafe(
+          Math.min(deps.maxBytes, (length + chunk.byteLength) * 2),
+        );
+        buffer.copy(grown, 0, 0, length);
+        buffer = grown;
+      }
+      buffer.set(chunk, length);
+      length += chunk.byteLength;
     },
   );
   return {
@@ -130,7 +141,7 @@ export async function readDocumentResource(
         {
           uri: uri.href,
           mimeType: document.mimeType,
-          blob: Buffer.concat(chunks).toString("base64"),
+          blob: buffer.subarray(0, length).toString("base64"),
         },
       ],
     },

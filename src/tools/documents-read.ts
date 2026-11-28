@@ -1,18 +1,13 @@
 import { z } from "zod";
-import type { DataverseClient } from "../client.js";
 import { DataverseApiError, ExplainedDataverseError } from "../errors.js";
+import { decoded, type Table, tableOf } from "./shared/document-table.js";
 import {
   type FetchLink,
   type FetchResult,
   runFetchXml,
 } from "./shared/fetchxml.js";
 import { buildODataQuery } from "./shared/odata.js";
-import {
-  assertEntitySetName,
-  assertRecordId,
-  findEntitySet,
-  unknownEntitySet,
-} from "./shared/paths.js";
+import { assertEntitySetName, assertRecordId } from "./shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
 const LIST_RECORD_DOCUMENTS_INPUT = z.object({
@@ -37,21 +32,6 @@ const SHAREPOINT_AUTHORIZATION_FAILURE = "0x800608b4";
 // SPNotEnabledForEntity: the table has document management off. Checked in
 // the metadata first; this covers a change between the two requests.
 const SP_NOT_ENABLED_FOR_ENTITY = "0x8006073b";
-
-interface TableDefinition {
-  EntitySetName?: string;
-  LogicalName?: string;
-  PrimaryIdAttribute?: string;
-  IsDocumentManagementEnabled?: boolean;
-}
-
-/** What the tool needs of the record's table. */
-interface Table {
-  entitySet: string;
-  logicalName: string;
-  primaryId: string;
-  documentManagement: boolean;
-}
 
 interface DocumentRow {
   documentid?: number;
@@ -110,26 +90,6 @@ function totalAndNote(
     : {};
 }
 
-async function tableOf(
-  client: DataverseClient,
-  entitySet: string,
-): Promise<Table> {
-  const table = await findEntitySet<TableDefinition>(
-    client,
-    entitySet,
-    "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled",
-  );
-  if (!table?.LogicalName || !table.PrimaryIdAttribute) {
-    throw unknownEntitySet(entitySet);
-  }
-  return {
-    entitySet,
-    logicalName: table.LogicalName,
-    primaryId: table.PrimaryIdAttribute,
-    documentManagement: table.IsDocumentManagementEnabled === true,
-  };
-}
-
 /**
  * The file's path inside the record's folder, as SharePoint names it.
  * `relativelocation` is the path in the document library: the record's
@@ -179,14 +139,6 @@ function fileName(row: DocumentRow): string | null {
   if (row.fullname !== undefined) return row.fullname;
   const last = row.relativelocation?.split("/").pop();
   return last === undefined ? null : decoded(last);
-}
-
-function decoded(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
 }
 
 /** The join from a row's `regardingobjectid` to the record. */

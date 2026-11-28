@@ -39,7 +39,11 @@ export function readDocumentDownloadSettings(
   return {
     enabled: env.DATAVERSE_DOCUMENTS_DOWNLOAD === "true",
     maxBytes: (maxBytes.ok && maxBytes.value) || DEFAULT_DOCUMENT_MAX_BYTES,
-    problems: maxBytes.ok ? [] : [maxBytes.problem],
+    // A limit for a tool that is off is not worth stopping the others for.
+    problems:
+      maxBytes.ok || env.DATAVERSE_DOCUMENTS_DOWNLOAD !== "true"
+        ? []
+        : [maxBytes.problem],
   };
 }
 

@@ -163,6 +163,14 @@ export function createServerApp(options: ServerAppOptions): ServerApp {
   }
 }
 
+function normalizedUri(uri: string): string | undefined {
+  try {
+    return new URL(uri).toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Reads a POST's JSON body here rather than in the SDK, so the factory learns
  * a `tools/call` request's id and tool name from the body itself: `Mcp-Name`
@@ -202,15 +210,17 @@ async function readCall(
     typeof parsedBody.params?.name === "string"
       ? { rpcId: audit.id(parsedBody.id), tool: parsedBody.params.name }
       : undefined;
-  const read =
+  // Seen as the SDK sees it: it matches templates against the URI as the
+  // URL parser writes it (scheme in lower case, `..` resolved).
+  const uri =
     isJSONRPCRequest(parsedBody) &&
     parsedBody.method === "resources/read" &&
-    typeof parsedBody.params?.uri === "string" &&
-    parsedBody.params.uri.startsWith(DOCUMENT_URI_SCHEME)
-      ? {
-          rpcId: audit.id(parsedBody.id),
-          matched: isDocumentUri(parsedBody.params.uri),
-        }
+    typeof parsedBody.params?.uri === "string"
+      ? normalizedUri(parsedBody.params.uri)
+      : undefined;
+  const read =
+    uri?.startsWith(DOCUMENT_URI_SCHEME) && isJSONRPCRequest(parsedBody)
+      ? { rpcId: audit.id(parsedBody.id), matched: isDocumentUri(uri) }
       : undefined;
   return {
     forward: request,

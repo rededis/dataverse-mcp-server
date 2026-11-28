@@ -9,13 +9,12 @@ import type { ServerContext } from "@modelcontextprotocol/server";
 import type { DataverseClient } from "../../client.js";
 import { RefusedError } from "../../errors.js";
 import { type GraphClient, GraphError } from "../../graph.js";
+import { decoded, tableOf } from "./document-table.js";
 import { escapeODataString } from "./odata.js";
 import {
   assertEntitySetName,
   assertRecordId,
   type EntitySetCatalog,
-  findEntitySet,
-  unknownEntitySet,
 } from "./paths.js";
 
 /** The size limit when none is configured: 25 MiB. */
@@ -177,27 +176,15 @@ async function resolveRecordFolder(
   assertRecordId(id);
   await entitySets?.assertExists(entitySet);
 
-  const table = await findEntitySet<{
-    EntitySetName?: string;
-    LogicalName?: string;
-    PrimaryIdAttribute?: string;
-    IsDocumentManagementEnabled?: boolean;
-  }>(
-    client,
-    entitySet,
-    "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled",
-  );
-  if (!table?.LogicalName || !table.PrimaryIdAttribute) {
-    throw unknownEntitySet(entitySet);
-  }
-  if (!table.IsDocumentManagementEnabled) {
+  const table = await tableOf(client, entitySet);
+  if (!table.documentManagement) {
     throw new DocumentError(
       "document-management-off",
-      `Document management is off for the table '${table.LogicalName}', so its records have no SharePoint folder.`,
+      `Document management is off for the table '${table.logicalName}', so its records have no SharePoint folder.`,
     );
   }
 
-  await client.get(`/${entitySet}(${id})?$select=${table.PrimaryIdAttribute}`);
+  await client.get(`/${entitySet}(${id})?$select=${table.primaryId}`);
 
   const locations = (await client.request(
     `/sharepointdocumentlocations?$select=sharepointdocumentlocationid,${LOCATION_COLUMNS},${REGARDING}&$filter=${encodeURIComponent(`${REGARDING} eq ${id} and statecode eq 0`)}`,
@@ -207,7 +194,7 @@ async function resolveRecordFolder(
   // caller may choose one on create. A location regarding a record of
   // another table with the same id would hand out that record's files.
   const rows = (locations.value ?? []).filter(
-    (row) => row[REGARDING_TABLE] === table.LogicalName,
+    (row) => row[REGARDING_TABLE] === table.logicalName,
   );
   if (rows.length === 0) {
     throw new DocumentError(
@@ -283,7 +270,9 @@ async function assertNotOtherRecordFolder(
   // Inactive ones too: a deactivated location's folder is still there. The
   // name is in the filter, so one page always holds the answer; Dataverse
   // compares it case-insensitively, as SharePoint names folders.
-  const filter = `${PARENT} eq ${folder.locationId} and relativeurl eq '${escapeODataString(segments[0] ?? "")}'`;
+  // The forms with a slash too: names are compared with slashes trimmed.
+  const name = escapeODataString(segments[0] ?? "");
+  const filter = `${PARENT} eq ${folder.locationId} and (relativeurl eq '${name}' or relativeurl eq '/${name}' or relativeurl eq '${name}/')`;
   const children = (await client.get(
     `/sharepointdocumentlocations?$select=relativeurl&$filter=${encodeURIComponent(filter)}`,
   )) as { value?: { relativeurl?: string | null }[] };
@@ -312,13 +301,7 @@ const rawSegments = (path: string) =>
 
 /** A URL path's segments, decoded: `%20` in a URL is a space in the name. */
 function decodedSegments(path: string): string[] {
-  return rawSegments(path).map((s) => {
-    try {
-      return decodeURIComponent(s);
-    } catch {
-      return s;
-    }
-  });
+  return rawSegments(path).map(decoded);
 }
 
 const samePath = (a: readonly string[], b: readonly string[]) =>

@@ -57,7 +57,10 @@ export interface GraphClientOptions {
 export interface DownloadOptions {
   /** The download stops, with an error, once more bytes than this arrive. */
   maxBytes: number;
-  /** The size Graph reported: a body that ends short of it is an error. */
+  /**
+   * The size Graph reported: a body that ends short of it is an error,
+   * unless the content response announced a length of its own.
+   */
   expectedBytes: number;
   /** Called with each piece of the body, in order. */
   onChunk(chunk: Uint8Array): void | Promise<void>;
@@ -227,6 +230,8 @@ export class GraphClient {
               `The file grew past the size limit of ${options.maxBytes} bytes while downloading: ${path}`,
             );
           }
+          // The consumer's time is not Graph's pause.
+          idle.stop();
           await options.onChunk(value);
         }
       } finally {
@@ -234,10 +239,19 @@ export class GraphClient {
         // the last chunk.
         await reader.cancel().catch(() => {});
       }
-      if (total < options.expectedBytes) {
+      // What the content response announced, when it did: SharePoint may
+      // serve an Office file with library columns written into it, at
+      // another length than the item's size.
+      const header = response.headers.get("content-length");
+      const announced = header === null ? Number.NaN : Number(header);
+      const expected =
+        Number.isSafeInteger(announced) && announced >= 0
+          ? announced
+          : options.expectedBytes;
+      if (total < expected) {
         throw new GraphError(
           "truncated",
-          `The file arrived incomplete: ${total} of ${options.expectedBytes} bytes. Try again.`,
+          `The file arrived incomplete: ${total} of ${expected} bytes. Try again.`,
         );
       }
       return total;
