@@ -4,6 +4,18 @@ import { outcomeOf } from "../src/server/audit.js";
 import { registerAllTools } from "../src/tools/all.js";
 import { createMockServer, notFound, stdio } from "./helpers.js";
 
+const notFoundBody = (message: string) =>
+  notFound(JSON.stringify({ error: { code: "0x80060888", message } }));
+// A metadata read of a table that does not exist.
+const TABLE_NOT_FOUND = notFoundBody(
+  "Entity With Id = LogicalName='nosuchtable' does not exist.",
+);
+// The audit outcome of a 404 retold as "… not found".
+const DATAVERSE_404 = {
+  outcome: "dataverse-error",
+  error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
+};
+
 describe("list_entities filters", () => {
   it("applies the prefix client-side when no solution is set", async () => {
     // Metadata entities answer HTTP 501 to `startswith`, so the filter must not
@@ -601,41 +613,16 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(1);
   });
 
-  it("fails when the base attribute request itself fails", async () => {
-    // Degrading is only right for the enrichment — without the base list there is
-    // nothing worth returning.
-    const server = createMockServer();
-    const client = {
-      get: vi.fn(async (url: string) => {
-        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
-        throw new Error("Dataverse API error (404): table not found");
-      }),
-    } as any;
-    registerAllTools(server, { client, ...stdio() });
-
-    await expect(
-      server.tools
-        .get("get_entity_metadata")!
-        .handler({ entity_logical_name: "nope" }),
-    ).rejects.toThrow(/404/);
-  });
-
   // The create_entity timeout hints tell the agent to look for this answer.
   it("names the table when the table does not exist", async () => {
     const server = createMockServer();
-    // Dataverse answers the base request and every cast with the same 404.
+    // Only the base request fails, so the test pins that its 404 is the one
+    // retold.
     const client = {
-      get: vi.fn().mockRejectedValue(
-        notFound(
-          JSON.stringify({
-            error: {
-              code: "0x80060888",
-              message:
-                "Entity With Id = LogicalName='nosuchtable' does not exist.",
-            },
-          }),
-        ),
-      ),
+      get: vi.fn(async (url: string) => {
+        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
+        throw TABLE_NOT_FOUND;
+      }),
     } as any;
     registerAllTools(server, { client, ...stdio() });
 
@@ -648,13 +635,12 @@ describe("get_entity_metadata", () => {
     // The base request and the four casts; no second look at the table.
     expect(client.get).toHaveBeenCalledTimes(5);
     // Retold for the agent, logged as the Dataverse error it was.
-    expect(outcomeOf(error)).toEqual({
-      outcome: "dataverse-error",
-      error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
-    });
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
   });
 
   it("passes on a base-request error that is not a 404 unchanged", async () => {
+    // Degrading is only right for the enrichment — without the base list there is
+    // nothing worth returning.
     const server = createMockServer();
     const unavailable = new DataverseApiError(
       503,
@@ -1295,21 +1281,12 @@ describe("get_attribute_metadata", () => {
   // Dataverse answers a missing table and a missing column with the same 404
   // and code, and only the message differs; the table is looked up to say
   // which is missing.
-  const notFoundBody = (message: string) =>
-    notFound(JSON.stringify({ error: { code: "0x80060888", message } }));
   const COLUMN_NOT_FOUND = notFoundBody(
     "Navigation property Attributes With Id = LogicalName='nosuchcolumn' does not exist on Metadata Entity with ID = LogicalName='lead'",
-  );
-  const TABLE_NOT_FOUND = notFoundBody(
-    "Entity With Id = LogicalName='nosuchtable' does not exist.",
   );
   const TABLE_CHECK_NOT_FOUND = notFoundBody(
     "EntityMetadata With Id = LogicalName='nosuchtable' does not exist.",
   );
-  const DATAVERSE_404 = {
-    outcome: "dataverse-error",
-    error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
-  };
 
   it("names the column when the table exists and the column does not", async () => {
     const client = {

@@ -237,15 +237,15 @@ export function registerMetadataReadTools(
       // cost the caller the column list, so the fan-out degrades instead of
       // rejecting — but any degradation is reported, because a silently missing
       // option_set would read as "this column has no options".
-      // Only the base request can reject; the cast requests degrade instead.
-      // The rest of its path is fixed, so a 404 on it means the table is
-      // missing, and no second request checks that.
       const [base, choice] = await Promise.all([
         (
           client.get(`${attributesPath}${query}`) as Promise<{
             value: Array<Record<string, unknown>>;
           }>
         ).catch((err: unknown) => {
+          // Only the base request can reject; the cast requests degrade
+          // instead. The rest of its path is fixed, so a 404 on it means the
+          // table is missing, and no second request checks that.
           if (!(err instanceof DataverseApiError) || err.status !== 404)
             throw err;
           // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
