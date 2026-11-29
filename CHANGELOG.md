@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `get_entity_metadata` answers a table that does not exist with `Entity not found: <table>`, the answer the `create_entity` timeout hints tell the agent to look for, and its description says that such a table is an error. Before, the agent got Dataverse's own 404 error. The audit log still records the 404 and its code (#213).
+- `get_entity_metadata` answers a table that does not exist with `Entity not found: <table>`, the answer the `create_entity` timeout hints tell the agent to look for, and its description says that such a table is an error. Before, the agent got Dataverse's own 404 error (#213).
 
 ## [0.10.3] - 2026-11-24
 

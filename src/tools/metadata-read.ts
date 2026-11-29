@@ -237,25 +237,25 @@ export function registerMetadataReadTools(
       // cost the caller the column list, so the fan-out degrades instead of
       // rejecting — but any degradation is reported, because a silently missing
       // option_set would read as "this column has no options".
-      const [base, choice] = await Promise.all([
-        (
-          client.get(`${attributesPath}${query}`) as Promise<{
-            value: Array<Record<string, unknown>>;
-          }>
-        ).catch((err: unknown) => {
-          // Only the base request can reject; the cast requests degrade
-          // instead. The rest of its path is fixed, so a 404 on it means the
-          // table is missing, and no second request checks that.
-          if (!(err instanceof DataverseApiError) || err.status !== 404)
-            throw err;
-          // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
-          throw new ExplainedDataverseError(
-            err,
-            `Entity not found: ${entity_logical_name}`,
-          );
-        }),
-        fetchChoiceAttributesSettled(client, attributesPath, optionSetQuery),
-      ]);
+      let base: { value: Array<Record<string, unknown>> };
+      let choice: Awaited<ReturnType<typeof fetchChoiceAttributesSettled>>;
+      try {
+        [base, choice] = await Promise.all([
+          client.get(`${attributesPath}${query}`) as Promise<typeof base>,
+          fetchChoiceAttributesSettled(client, attributesPath, optionSetQuery),
+        ]);
+      } catch (err) {
+        // Only the base request can reject; the cast requests degrade instead.
+        // The rest of its path is fixed, so a 404 on it means the table is
+        // missing, and no second request checks that.
+        if (!(err instanceof DataverseApiError) || err.status !== 404)
+          throw err;
+        // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
+        throw new ExplainedDataverseError(
+          err,
+          `Entity not found: ${entity_logical_name}`,
+        );
+      }
 
       const summaries = new Map<string, OptionSetSummary>();
       // A row that matched a choice cast but came back without its OptionSet is

@@ -663,6 +663,25 @@ describe("get_entity_metadata", () => {
     expect(client.get).toHaveBeenCalledTimes(5);
   });
 
+  it("passes on a base-request error that is not a DataverseApiError unchanged", async () => {
+    // Only the class and status make a missing table, not a 404 in the text.
+    const server = createMockServer();
+    const failure = new Error("Dataverse API error (404): table not found");
+    const client = {
+      get: vi.fn(async (url: string) => {
+        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
+        throw failure;
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    await expect(
+      server.tools
+        .get("get_entity_metadata")!
+        .handler({ entity_logical_name: "account" }),
+    ).rejects.toBe(failure);
+  });
+
   // Escaping the quote is not enough: fetch resolves the `..` and drops the
   // rest after `#`, so this name used to read /contacts.
   it.each(["/../contacts?$select=fullname&$top=5#", "o'brien"])(
