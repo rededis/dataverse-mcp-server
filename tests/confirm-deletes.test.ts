@@ -365,16 +365,32 @@ describe("delete_record on 2025-11-25", () => {
     expect(dv.writes).toEqual([`DELETE /leads(${GUID})`]);
   });
 
-  it("deletes nothing on decline and says so", async () => {
+  it.each([
+    ["decline", "the user declined"],
+    ["cancel", "the user dismissed the confirmation"],
+  ] as const)("deletes nothing on %s and says so", async (answer, says) => {
     const dv = fakeDataverse();
     const { result, text } = await callTool(
-      { era, client: dv.client, capabilities: FORM, answer: "decline" },
+      { era, client: dv.client, capabilities: FORM, answer },
       "delete_record",
       { entity_set: "leads", id: GUID },
     );
     expect(result.isError).toBe(true);
-    expect(text).toContain("the user declined");
+    expect(text).toContain(says);
     expect(dv.writes).toEqual([]);
+  });
+
+  // A development tool reads the initialize capabilities the same way.
+  it.each(CASES.slice(1))("$tool asks and deletes on accept", async (c) => {
+    const dv = fakeDataverse();
+    const { result, asked } = await callTool(
+      { era, client: dv.client, capabilities: FORM },
+      c.tool,
+      c.args,
+    );
+    expect(asked[0]).toContain(c.message);
+    expect(result.isError).toBeFalsy();
+    expect(dv.writes).toEqual([c.write]);
   });
 
   it("deletes without asking in a client without elicitation", async () => {
