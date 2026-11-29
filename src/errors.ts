@@ -31,6 +31,11 @@ export class DataverseError extends Error {
 export class DataverseApiError extends DataverseError {
   /** `error.code` from the JSON error body, e.g. `0x80060888`, when present. */
   readonly code?: string;
+  /**
+   * `error.message` from the JSON error body, for a tool that quotes it in
+   * its own message. Not safe to log, like `message`.
+   */
+  readonly detail?: string;
 
   readonly method: string;
   readonly url: string;
@@ -52,6 +57,7 @@ export class DataverseApiError extends DataverseError {
     this.method = request.method;
     this.url = request.url;
     this.code = options?.code ?? errorField(body, "code");
+    this.detail = errorField(body, "message");
   }
 }
 

@@ -249,6 +249,19 @@ describe("aggregate_records", () => {
       );
     });
 
+    // Recorded: Dataverse refuses 1e+21 and 1e-7 with a FormatException.
+    it.each([
+      [1e21, "1000000000000000000000"],
+      [1e-7, "0.0000001"],
+      [-12.5, "-12.5"],
+    ])("sends the number %d in plain decimal notation", async (value, sent) => {
+      expect(
+        await conditionSent({ column: "totalamount", op: "gt", value }),
+      ).toBe(
+        `<condition attribute="totalamount" operator="gt" value="${sent}"/>`,
+      );
+    });
+
     it.each(["null", "not-null"])("sends %s with no value", async (op) => {
       expect(await conditionSent({ column: "paidon", op })).toBe(
         `<condition attribute="paidon" operator="${op}"/>`,
@@ -312,6 +325,20 @@ describe("aggregate_records", () => {
       ).toContain("The name 'n' is used twice");
     });
 
+    // Dataverse compares names exactly; so does the tool.
+    it("tells names apart by case, in aliases and in order", () => {
+      expect(
+        parse({
+          group_by: [{ column: "statuscode", as: "N" }],
+          aggregates: [COUNT],
+          order: [{ by: "N" }, { by: "n" }],
+        }).success,
+      ).toBe(true);
+      expect(refusal({ aggregates: [COUNT], order: [{ by: "N" }] })).toContain(
+        "order by 'N'",
+      );
+    });
+
     it("refuses an alias that a group's label would take", () => {
       expect(
         refusal({
@@ -356,6 +383,36 @@ describe("aggregate_records", () => {
     const LOOKUP = { LogicalName: "customerid", AttributeType: "Customer" };
     const CHOICE = { LogicalName: "statuscode", AttributeType: "Status" };
     const NUMBER = { LogicalName: "lines", AttributeType: "Integer" };
+
+    // Recorded: a FetchXML aggregate result is paged at 5000 rows, with
+    // morerecords and a paging cookie; only one page is read.
+    it("are refused at a full page, which may have groups after it", async () => {
+      const client = fakeClient({
+        rows: Array.from({ length: 5000 }, (_, i) => ({ g: i, n: 1 })),
+      });
+      await expect(
+        tool()
+          .register(client)
+          .handler({
+            entity_set: "invoices",
+            group_by: [{ column: "lines", as: "g" }],
+            aggregates: [COUNT],
+          }),
+      ).rejects.toThrow(
+        /5000 groups or more, and only one page of 5000 is read.*Narrow the filter, or group by fewer or coarser columns/,
+      );
+    });
+
+    it("come back up to 4999 groups", async () => {
+      const client = fakeClient({
+        rows: Array.from({ length: 4999 }, (_, i) => ({ g: i, n: 1 })),
+      });
+      const result = await run(client, {
+        group_by: [{ column: "lines", as: "g" }],
+        aggregates: [COUNT],
+      });
+      expect(result.rows).toHaveLength(4999);
+    });
 
     it("hold every alias, null where Dataverse left one out", async () => {
       const client = fakeClient({
@@ -471,17 +528,23 @@ describe("aggregate_records", () => {
       expect((err as Error).cause).toBe(original);
     });
 
-    it("explains countcolumn over a Money column", async () => {
-      const client = fakeClient({ error: apiError("0x80060888") });
-      await expect(
-        tool()
-          .register(client)
-          .handler({
-            entity_set: "invoices",
-            aggregates: [{ fn: "countcolumn", column: "totalamount", as: "c" }],
-          }),
-      ).rejects.toThrow(
-        /countcolumn does not work on a Money column\. To count the rows where a Money column has a value, use count with a not-null filter/,
+    it("explains countcolumn over a Money column, with Dataverse's own words", async () => {
+      const client = fakeClient({
+        error: apiError("0x80060888", "Invented type mismatch text"),
+      });
+      const err = await tool()
+        .register(client)
+        .handler({
+          entity_set: "invoices",
+          aggregates: [{ fn: "countcolumn", column: "totalamount", as: "c" }],
+        })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ExplainedDataverseError);
+      expect((err as Error).message).toMatch(
+        /^If a countcolumn is over a Money column: countcolumn does not work on a Money column; to count the rows where it has a value, use count with a not-null filter on that column\./,
+      );
+      expect((err as Error).message).toContain(
+        "Dataverse said: Invented type mismatch text",
       );
     });
 

@@ -29,6 +29,11 @@ import type { ToolDeps, ToolRegistrar } from "./types.js";
 const AGGREGATE_LIMIT = "0x8004e023";
 // The type error Dataverse gives for countcolumn over a Money column.
 const MONEY_TYPE_MISMATCH = "0x80060888";
+/**
+ * The rows of one page of a FetchXML result. Aggregate results are paged
+ * too (morerecords, a paging cookie); a full page may have more after it.
+ */
+const MAX_GROUPS = 5000;
 
 /** The groupings a date grouping needs on the same column to be a period. */
 const PERIOD_NEEDS: Record<DateGrouping, DateGrouping[]> = {
@@ -126,17 +131,17 @@ const AGGREGATE_RECORDS_INPUT = z
   })
   .superRefine((args, ctx) => {
     const groups = args.group_by ?? [];
-    const aliases = new Map<string, string[]>();
+    // Exact, as Dataverse compares names.
+    const aliases = new Set<string>();
     const alias = (path: (string | number)[], name: string) => {
-      const key = name.toLowerCase();
-      if (aliases.has(key)) {
+      if (aliases.has(name)) {
         ctx.addIssue({
           code: "custom",
           path,
           message: `The name '${name}' is used twice; give each group and aggregate its own as.`,
         });
       }
-      aliases.set(key, path.map(String));
+      aliases.add(name);
     };
     groups.forEach((g, i) => {
       alias(["group_by", i, "as"], groupAlias(g));
@@ -178,7 +183,7 @@ const AGGREGATE_RECORDS_INPUT = z
     groups.forEach((g, i) => {
       if (g.date !== undefined) return;
       const label = `${groupAlias(g)}_label`;
-      if (aliases.has(label.toLowerCase())) {
+      if (aliases.has(label)) {
         ctx.addIssue({
           code: "custom",
           path: ["group_by", i, "as"],
@@ -206,7 +211,7 @@ const AGGREGATE_RECORDS_INPUT = z
       }
     });
     (args.order ?? []).forEach((o, i) => {
-      if (!aliases.has(o.by.toLowerCase())) {
+      if (!aliases.has(o.by)) {
         ctx.addIssue({
           code: "custom",
           path: ["order", i, "by"],
@@ -242,9 +247,16 @@ function attributeTypesExpand(columns: string[]): string | undefined {
   return `Attributes($select=LogicalName,AttributeType;$filter=${encodeURIComponent(filter)})`;
 }
 
+const DECIMAL = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 100,
+});
+
 function fetchValue(value: Scalar): string {
   if (typeof value === "boolean") return value ? "1" : "0";
-  return String(value);
+  // String() writes 1e+21 and 1e-7, which Dataverse cannot convert.
+  if (typeof value === "number") return DECIMAL.format(value);
+  return value;
 }
 
 function conditionOf(f: NonNullable<Args["filter"]>[number]): FetchCondition {
@@ -284,7 +296,7 @@ function toAgentError(err: unknown, args: Args): unknown {
   ) {
     return new ExplainedDataverseError(
       err,
-      `countcolumn does not work on a Money column. To count the rows where a Money column has a value, use count with a not-null filter on that column.`,
+      `If a countcolumn is over a Money column: countcolumn does not work on a Money column; to count the rows where it has a value, use count with a not-null filter on that column. Dataverse said: ${err.detail ?? "(no message)"}`,
     );
   }
   return err;
@@ -299,7 +311,7 @@ export function registerAggregateRecordsTool(
     "aggregate_records",
     {
       description:
-        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup, a choice or a yes/no column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year (while year is the calendar year, so with a fiscal year that does not start in January a quarter is labelled with the calendar year of its dates), day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
+        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup, a choice or a yes/no column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year, day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. Weeks are counted from 1 January, so the week around the new year is split into two groups, the last week of one year and week 1 of the next; for whole weeks, filter by dates. year is the calendar year: with a fiscal year that does not start on a calendar quarter, one year and quarter group can hold the ends of two fiscal quarters, so group by year and month instead. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. At most 4999 groups come back: a query with more is an error, to be narrowed by the filter or by coarser groups. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
       inputSchema: AGGREGATE_RECORDS_INPUT,
     },
     async (args) => {
@@ -379,6 +391,13 @@ export function registerAggregateRecordsTool(
         ));
       } catch (err) {
         throw toAgentError(err, args);
+      }
+
+      // The groups past one page would be lost without a word.
+      if (rows.length >= MAX_GROUPS) {
+        throw new Error(
+          `The query has ${MAX_GROUPS} groups or more, and only one page of ${MAX_GROUPS} is read: some groups would be missing. Narrow the filter, or group by fewer or coarser columns (year and month instead of day).`,
+        );
       }
 
       // Dataverse leaves out an alias without a value; every row gets all.
