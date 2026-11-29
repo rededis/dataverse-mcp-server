@@ -101,6 +101,23 @@ describe("EntitySetCatalog", () => {
     await new EntitySetCatalog(asClient, known).assertExists("accounts");
     expect(client.get).toHaveBeenCalledTimes(1);
   });
+
+  // list_record_documents' table lookup is its check (#203).
+  it("finds a table each time it is asked, and remembers the name found", async () => {
+    const client = metadataClient(["accounts"]);
+    const catalog = new EntitySetCatalog(client as unknown as DataverseClient);
+
+    expect(await catalog.find("accounts", "EntitySetName")).toEqual({
+      EntitySetName: "accounts",
+    });
+    expect(await catalog.find("accounts", "EntitySetName")).toBeDefined();
+    expect(await catalog.find("WhoAmI", "EntitySetName")).toBeUndefined();
+    expect(client.get).toHaveBeenCalledTimes(3);
+
+    await catalog.assertExists("accounts");
+    await expect(catalog.assertExists("WhoAmI")).rejects.toThrow(/Unknown/);
+    expect(client.get).toHaveBeenCalledTimes(4);
+  });
 });
 
 // #193: pages, the cursor, and the limits on top and page_size.

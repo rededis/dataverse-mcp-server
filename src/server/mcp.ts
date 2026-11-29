@@ -83,31 +83,51 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
   // One budget for the process: every request's reads draw on it.
   const budget =
     documents && new DocumentReadBudget(documents.maxBytesInFlight);
-  // The entity sets found so far, shared by every request's catalog.
-  const knownEntitySets = new Set<string>();
+  // The entity sets found so far, for the life of the process, per Dataverse
+  // user: one set per actAs object id, and one for the application user,
+  // shared by the tokens without actAs. A name one user found does not pass
+  // for another, who may not read that table's metadata (ADR-0002 §4). The
+  // actAs ids come from the config, so the sets are as many as its users.
+  const knownToApplication = new Set<string>();
+  const knownToUser = new Map<string, Set<string>>();
+  const knownTo = (objectId: string | undefined): Set<string> => {
+    if (objectId === undefined) return knownToApplication;
+    let known = knownToUser.get(objectId);
+    if (!known) {
+      known = new Set();
+      knownToUser.set(objectId, known);
+    }
+    return known;
+  };
   const groups = Object.keys(SERVER_TOOL_GROUPS) as ServerToolGroup[];
 
   return (ctx) => {
     const caller = callerOf(ctx.authInfo);
     const facts = requestFactsOf(ctx.authInfo);
     const metrics = new CallMetrics();
+    const actingAs = caller.actAs && {
+      name: caller.name,
+      objectId: caller.actAs,
+    };
     const observed = client.observed(metrics.data);
-    // The application user, for the call's own lookups: whether a table
-    // exists, and the document check that only refuses (LocateDeps).
+    // The call's own lookups, counted as requests but not as records. As the
+    // application user, for the document check that only refuses
+    // (LocateDeps).
     const lookups = client.observed(metrics.lookups);
     const toolDeps: ToolDeps = {
-      client: caller.actAs
-        ? observed.onBehalfOf({ name: caller.name, objectId: caller.actAs })
-        : observed,
+      client: actingAs ? observed.onBehalfOf(actingAs) : observed,
       entityPrefix,
       solutionName,
       pageSize,
       cursorKey: deps.cursorKey,
       permissions: caller.role.permissions,
-      // Looked up as the application user: whether a table exists is not a
-      // question of the caller's privileges. The lookup is the call's own
-      // request, and its rows are not the call's records.
-      entitySets: new EntitySetCatalog(lookups, knownEntitySets),
+      // Looked up as the user the call goes as, like the rest of the call:
+      // with actAs, every request goes as that user, and one who may not
+      // read the table's metadata is refused here already.
+      entitySets: new EntitySetCatalog(
+        actingAs ? lookups.onBehalfOf(actingAs) : lookups,
+        knownTo(caller.actAs),
+      ),
       ...(documents && {
         documents: {
           graph: documents.graph,

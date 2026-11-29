@@ -145,9 +145,10 @@ function isRecordLike(value: unknown): value is object {
  * first path segment can also be an unbound function or action
  * (`/WhoAmI`), which `query_records` or `create_record` would otherwise call
  * outside the actions and functions groups. Found names are remembered in
- * `known`, which catalogs may share: the server builds one per request on
- * that call's client, and keeps the names for the life of the process. Names
- * not found are looked up again, since a table may be created meanwhile.
+ * `known`, which catalogs of the same Dataverse user may share: the server
+ * builds one per request with the client of the user the call goes as, and
+ * keeps each user's names for the life of the process. Names not found are
+ * looked up again, since a table may be created meanwhile.
  */
 export class EntitySetCatalog {
   constructor(
@@ -157,11 +158,21 @@ export class EntitySetCatalog {
 
   async assertExists(name: string): Promise<void> {
     if (this.known.has(name)) return;
-    if (await findEntitySet(this.client, name, "EntitySetName")) {
-      this.known.add(name);
-      return;
-    }
-    throw unknownEntitySet(name);
+    if (!(await this.find(name, "EntitySetName"))) throw unknownEntitySet(name);
+  }
+
+  /**
+   * The metadata of the table whose entity set is `name`, as findEntitySet
+   * gives it, looked up whether the name is known or not; a found name is
+   * remembered, as assertExists would.
+   */
+  async find<T extends { EntitySetName?: string }>(
+    name: string,
+    select: string,
+  ): Promise<T | undefined> {
+    const found = await findEntitySet<T>(this.client, name, select);
+    if (found) this.known.add(name);
+    return found;
   }
 }
 

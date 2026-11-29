@@ -210,13 +210,14 @@ describe("download_record_document on the server", () => {
     expect(logged).not.toContain("Contracts");
   });
 
-  it("reads the record and its locations on behalf of the token's user", async () => {
+  it("reads the table, the record and its locations on behalf of the token's user", async () => {
     const client = await connect("dave-token");
     await client.readResource({ uri: documentUri(ARGS) });
     await client.close();
-    expect(dataverse.filter((r) => r.step !== "metadata")).toEqual([
-      ...["record", "locations", "library", "site"].map((step) =>
-        expect.objectContaining({ step, as: DAVE }),
+    expect(dataverse).toEqual([
+      // The catalog's check, then the table's metadata (ADR-0002 §4).
+      ...["metadata", "metadata", "record", "locations", "library", "site"].map(
+        (step) => expect.objectContaining({ step, as: DAVE }),
       ),
       // Only refuses, so it is read as the application user.
       { step: "children", path: expect.any(String) },

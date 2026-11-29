@@ -182,9 +182,9 @@ export function registerDocumentsReadTools(
     async ({ entity_set, id }) => {
       assertEntitySetName(entity_set);
       assertRecordId(id);
-      await entitySets?.assertExists(entity_set);
-
-      const table = await tableOf(client, entity_set);
+      // On the server, the catalog's lookup of the table is also its
+      // existence check: one metadata request, whether the name is known.
+      const table = await tableOf(entitySets ?? client, entity_set);
       if (!table.documentManagement) {
         throw new Error(documentManagementOff(table));
       }
