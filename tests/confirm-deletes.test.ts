@@ -10,7 +10,10 @@ import type { DataverseClient } from "../src/client.js";
 import { registerAllTools } from "../src/tools/all.js";
 import { registerDataWriteTools } from "../src/tools/data-write.js";
 import { NO_PERMISSIONS } from "../src/tools/permissions.js";
-import { supportsFormElicitation } from "../src/tools/shared/confirm.js";
+import {
+  quoted,
+  supportsFormElicitation,
+} from "../src/tools/shared/confirm.js";
 import { GUID, notFound, stdio } from "./helpers.js";
 
 // Deletes ask the user first (#204), on both protocol eras, through a real
@@ -40,6 +43,29 @@ function fakeDataverse(missing?: RegExp) {
       };
     }
     if (path.startsWith(`/leads(${GUID})`)) return { fullname: "Test Lead" };
+    // A choice column bound to the Global OptionSet, read cast by cast.
+    if (path.includes("/Attributes/Microsoft.Dynamics.CRM.")) {
+      const picklist = path.includes("PicklistAttributeMetadata");
+      return {
+        value: picklist
+          ? [
+              {
+                LogicalName: "new_color",
+                OptionSet: {
+                  Name: "new_colors",
+                  IsGlobal: true,
+                  Options: [
+                    {
+                      Value: 1,
+                      Label: { UserLocalizedLabel: { Label: "Red" } },
+                    },
+                  ],
+                },
+              },
+            ]
+          : [],
+      };
+    }
     if (path.includes("/Attributes(")) {
       return { DisplayName: { UserLocalizedLabel: { Label: "Score" } } };
     }
@@ -428,6 +454,89 @@ describe("delete_record on 2025-11-25", () => {
       expect(dv.writes).toEqual([c.write]);
     },
   );
+});
+
+describe("the development delete tools' targets", () => {
+  it("names the Global OptionSet a column is bound to", async () => {
+    const dv = fakeDataverse();
+    const { asked } = await callTool(
+      { era: "2026-07-28", client: dv.client, capabilities: FORM },
+      "delete_picklist_option",
+      {
+        entity_logical_name: "lead",
+        attribute_logical_name: "new_color",
+        value: 1,
+      },
+    );
+    expect(asked[0]).toContain(
+      'Delete the option 1 ("Red") from the Global OptionSet new_colors, which the column lead.new_color uses? Every column that uses this option set loses the option.',
+    );
+  });
+
+  it.each([
+    [
+      "delete_attribute",
+      { entity_logical_name: "lead", attribute_logical_name: "a/../b" },
+    ],
+    [
+      "delete_entity_key",
+      { entity_logical_name: "lead?x=1", key_logical_name: "k" },
+    ],
+    [
+      "delete_picklist_option",
+      { entity_logical_name: "lead", attribute_logical_name: "a#b", value: 1 },
+    ],
+  ])(
+    "%s refuses a name that is not a logical name, asked or not",
+    async (tool, args) => {
+      for (const capabilities of [FORM, {}]) {
+        const dv = fakeDataverse();
+        const { result, asked } = await callTool(
+          { era: "2026-07-28", client: dv.client, capabilities },
+          tool,
+          args,
+        );
+        expect(result.isError).toBe(true);
+        expect(asked).toEqual([]);
+        expect(dv.reads).toEqual([]);
+        expect(dv.writes).toEqual([]);
+      }
+    },
+  );
+
+  it("shows the base language's label when the user's has none", async () => {
+    const dv = fakeDataverse();
+    dv.client.get = vi.fn(async () => ({
+      DisplayName: {
+        UserLocalizedLabel: null,
+        LocalizedLabels: [{ Label: "Score", LanguageCode: 1033 }],
+      },
+    }));
+    const { asked } = await callTool(
+      { era: "2026-07-28", client: dv.client, capabilities: FORM },
+      "delete_attribute",
+      { entity_logical_name: "lead", attribute_logical_name: "new_score" },
+    );
+    expect(asked[0]).toContain('Delete the column new_score ("Score")');
+  });
+});
+
+describe("quoted", () => {
+  it.each([
+    ["nothing for no label", undefined, ""],
+    ["nothing for a label of only control characters", "‮​", ""],
+    ["a bidi override removed", "abc‮def", ' ("abcdef")'],
+    ["a zero-width space removed", "a​b", ' ("ab")'],
+    ["a line break as a space", "a\nb", ' ("a b")'],
+    ["double quotes as single", 'a "b"', " (\"a 'b'\")"],
+  ])("gives %s", (_, label, expected) => {
+    expect(quoted(label)).toBe(expected);
+  });
+
+  it("cuts a long label between code points", () => {
+    const label = `${"a".repeat(98)}😀😀😀`;
+    expect(quoted(label)).toBe(` ("${"a".repeat(98)}😀…")`);
+  });
 });
 
 describe("supportsFormElicitation", () => {

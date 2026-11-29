@@ -38,9 +38,22 @@ export const CHOICE_ATTRIBUTE_CASTS = [
 const OPTION_SET_IDENTITY_SELECT = "Name,IsGlobal,MetadataId";
 export const OPTION_SET_EXPAND = `OptionSet($select=${OPTION_SET_IDENTITY_SELECT},Options)`;
 
-interface OptionLabel {
+/** A Dataverse Label: a display name, a description or an option's label. */
+export interface OptionLabel {
   LocalizedLabels?: Array<{ Label?: string; LanguageCode?: number }>;
-  UserLocalizedLabel?: { Label?: string; LanguageCode?: number };
+  UserLocalizedLabel?: { Label?: string; LanguageCode?: number } | null;
+}
+
+/**
+ * The label in the calling user's language, or else the first one there is,
+ * which is the base language's: a label without a translation still shows.
+ */
+export function localizedLabel(label: OptionLabel | undefined): string | null {
+  return (
+    label?.UserLocalizedLabel?.Label ??
+    label?.LocalizedLabels?.[0]?.Label ??
+    null
+  );
 }
 
 export interface RawOption {
@@ -69,11 +82,7 @@ export function flattenOption(opt: RawOption): {
   value: number;
   label: string | null;
 } {
-  const label =
-    opt.Label?.UserLocalizedLabel?.Label ??
-    opt.Label?.LocalizedLabels?.[0]?.Label ??
-    null;
-  return { value: opt.Value, label };
+  return { value: opt.Value, label: localizedLabel(opt.Label) };
 }
 
 // IsGlobal is read from the payload rather than inferred from which branch made

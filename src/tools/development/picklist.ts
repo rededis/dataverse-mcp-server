@@ -191,7 +191,17 @@ export function registerPicklistWriteTools(
             if (!option) {
               throw new Error(`Option ${params.value} not found in ${where}.`);
             }
-            return `Delete the option ${params.value}${quoted(option.label)} from ${where}? Records that hold this value keep the number, which no longer has a label.`;
+            // A column bound to a Global OptionSet loses the option from
+            // that set, and so does every other column bound to it.
+            const from =
+              optionSet.IsGlobal === true && !params.option_set_name
+                ? `the Global OptionSet ${optionSet.Name ?? "(unnamed)"}, which ${where} uses`
+                : where;
+            const shared =
+              optionSet.IsGlobal === true
+                ? " Every column that uses this option set loses the option."
+                : "";
+            return `Delete the option ${params.value}${quoted(option.label)} from ${from}?${shared} Records that hold this value keep the number, which no longer has a label.`;
           },
           run: async () => {
             const body: Record<string, unknown> = { Value: params.value };

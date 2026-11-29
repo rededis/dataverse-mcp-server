@@ -65,15 +65,23 @@ const LABEL_MAX = 100;
 
 /**
  * ` ("<label>")` for a question, or nothing when there is no label. The
- * label is Dataverse data, so it is kept on one line, without double quotes
- * and to LABEL_MAX characters: a name cannot write its own text into what
- * the user confirms.
+ * label is Dataverse data, so it is kept on one line, without double quotes,
+ * control or format characters (bidi overrides, zero-width marks) and to
+ * LABEL_MAX characters, cut between code points: a name cannot write its own
+ * text into what the user confirms, nor reorder it.
  */
 export function quoted(label: string | null | undefined): string {
-  const flat = (label ?? "").replace(/\s+/g, " ").replaceAll('"', "'").trim();
+  const flat = (label ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replaceAll('"', "'")
+    .trim();
   if (flat === "") return "";
+  const chars = Array.from(flat);
   const short =
-    flat.length > LABEL_MAX ? `${flat.slice(0, LABEL_MAX - 1)}…` : flat;
+    chars.length > LABEL_MAX
+      ? `${chars.slice(0, LABEL_MAX - 1).join("")}…`
+      : flat;
   return ` ("${short}")`;
 }
 

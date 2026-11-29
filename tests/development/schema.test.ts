@@ -1111,18 +1111,19 @@ describe("delete_attribute", () => {
     expect(result.content[0].text).toContain("permanently lost");
   });
 
-  it("escapes single quotes in entity/attribute names to prevent OData injection", async () => {
+  // A quote cannot reach the path: the names are checked before anything.
+  it("refuses entity/attribute names with a single quote before any request", async () => {
     const server = createMockServer();
     const client = { delete: vi.fn().mockResolvedValue({}) } as any;
     registerAllTools(server, { client, ...stdio(true) });
 
-    await server.tools.get("delete_attribute")!.handler({
-      entity_logical_name: "weird'name",
-      attribute_logical_name: "odd'col",
-    });
-    expect(client.delete).toHaveBeenCalledWith(
-      "/EntityDefinitions(LogicalName='weird''name')/Attributes(LogicalName='odd''col')",
-    );
+    await expect(
+      server.tools.get("delete_attribute")!.handler({
+        entity_logical_name: "weird'name",
+        attribute_logical_name: "odd'col",
+      }),
+    ).rejects.toMatchObject({ check: "logical-name" });
+    expect(client.delete).not.toHaveBeenCalled();
   });
 });
 
@@ -1487,17 +1488,18 @@ describe("delete_entity_key", () => {
     expect(result.content[0].text).toContain("deleted");
   });
 
-  it("escapes single quotes in entity/key names (OData injection)", async () => {
+  // A quote cannot reach the path: the names are checked before anything.
+  it("refuses entity/key names with a single quote before any request", async () => {
     const server = createMockServer();
     const client = { delete: vi.fn().mockResolvedValue({}) } as any;
     registerAllTools(server, { client, ...stdio(true) });
 
-    await server.tools.get("delete_entity_key")!.handler({
-      entity_logical_name: "weird'name",
-      key_logical_name: "odd'key",
-    });
-    expect(client.delete).toHaveBeenCalledWith(
-      "/EntityDefinitions(LogicalName='weird''name')/Keys(LogicalName='odd''key')",
-    );
+    await expect(
+      server.tools.get("delete_entity_key")!.handler({
+        entity_logical_name: "weird'name",
+        key_logical_name: "odd'key",
+      }),
+    ).rejects.toMatchObject({ check: "logical-name" });
+    expect(client.delete).not.toHaveBeenCalled();
   });
 });

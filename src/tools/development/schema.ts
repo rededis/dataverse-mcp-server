@@ -3,7 +3,12 @@ import type { DataverseClient } from "../../client.js";
 import { DataverseTimeoutError, isNotFound } from "../../errors.js";
 import { confirmingDelete, quoted } from "../shared/confirm.js";
 import { buildODataQuery, escapeODataString } from "../shared/odata.js";
-import { globalOptionSetNotFound } from "../shared/optionset.js";
+import {
+  globalOptionSetNotFound,
+  localizedLabel,
+  type OptionLabel,
+} from "../shared/optionset.js";
+import { assertLogicalName } from "../shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "../types.js";
 
 const ATTRIBUTE_ODATA_TYPE_MAP: Record<string, string> = {
@@ -1042,6 +1047,8 @@ export function registerSchemaTools(
         inputSchema: DELETE_ATTRIBUTE_INPUT,
       },
       async ({ entity_logical_name, attribute_logical_name }, ctx) => {
+        assertLogicalName(entity_logical_name, "entity logical name");
+        assertLogicalName(attribute_logical_name, "attribute logical name");
         const entityEscaped = escapeODataString(entity_logical_name);
         const attrEscaped = escapeODataString(attribute_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes(LogicalName='${attrEscaped}')`;
@@ -1051,10 +1058,8 @@ export function registerSchemaTools(
             // A column or table that does not exist is Dataverse's 404 here.
             const column = (await client.get(
               `${path}?$select=LogicalName,DisplayName`,
-            )) as {
-              DisplayName?: { UserLocalizedLabel?: { Label?: string } | null };
-            };
-            const label = column.DisplayName?.UserLocalizedLabel?.Label;
+            )) as { DisplayName?: OptionLabel };
+            const label = localizedLabel(column.DisplayName);
             return `Delete the column ${attribute_logical_name}${quoted(label)} from the table ${entity_logical_name}? This destroys the data stored in that column in every record; it can be recovered only from a full environment backup.`;
           },
           run: async () => {
@@ -1222,6 +1227,8 @@ export function registerSchemaTools(
         inputSchema: DELETE_ENTITY_KEY_INPUT,
       },
       async ({ entity_logical_name, key_logical_name }, ctx) => {
+        assertLogicalName(entity_logical_name, "entity logical name");
+        assertLogicalName(key_logical_name, "key logical name");
         const entityEscaped = escapeODataString(entity_logical_name);
         const keyEscaped = escapeODataString(key_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Keys(LogicalName='${keyEscaped}')`;

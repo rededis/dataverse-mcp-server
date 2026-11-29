@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { DataverseClient } from "../client.js";
 import { allowsNothing, assertAllowed, NO_PERMISSIONS } from "./permissions.js";
 import { confirmingDelete, quoted } from "./shared/confirm.js";
+import { localizedLabel, type OptionLabel } from "./shared/optionset.js";
 import {
   assertBodyWithin,
   assertEntitySetName,
@@ -45,7 +46,7 @@ const DELETE_RECORD_DISABLED_INPUT = z.object({
 interface RecordTable {
   EntitySetName?: string;
   LogicalName?: string;
-  DisplayName?: { UserLocalizedLabel?: { Label?: string } | null };
+  DisplayName?: OptionLabel;
   PrimaryIdAttribute?: string | null;
   PrimaryNameAttribute?: string | null;
 }
@@ -76,7 +77,7 @@ async function describeRecord(
   const named = !nameColumn
     ? " (its table has no primary name column)"
     : name || " (its name is empty or not readable)";
-  const tableLabel = table.DisplayName?.UserLocalizedLabel?.Label;
+  const tableLabel = localizedLabel(table.DisplayName);
   const tableName = table.LogicalName ?? entity_set;
   return `Delete the record ${id}${named} from the table ${tableName}${quoted(tableLabel)}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
 }
