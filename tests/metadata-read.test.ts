@@ -643,6 +643,20 @@ describe("get_entity_metadata", () => {
     expect(outcomeOf(error)).toEqual(DATAVERSE_404);
   });
 
+  it("names the table when every request 404s, as Dataverse answers", async () => {
+    const server = createMockServer();
+    const client = { get: vi.fn().mockRejectedValue(TABLE_NOT_FOUND) } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const error = await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "nosuchtable" })
+      .catch((e: unknown) => e);
+
+    expect(error.message).toBe("Entity not found: nosuchtable");
+    expect(outcomeOf(error)).toEqual(DATAVERSE_404);
+  });
+
   it("passes on a base-request error that is not a 404 unchanged", async () => {
     // Degrading is only right for the enrichment — without the base list there is
     // nothing worth returning.
