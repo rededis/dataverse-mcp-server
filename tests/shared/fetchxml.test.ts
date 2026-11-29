@@ -52,6 +52,16 @@ describe("the FetchXML of a query", () => {
   });
 
   // A value that closed the attribute would add conditions of its own.
+  // XML reads a literal tab or line break in an attribute as a space.
+  it("keeps tabs and line breaks of a value as character references", async () => {
+    const xml = await toFetchXml({
+      entity: "account",
+      attributes: ["name"],
+      conditions: [{ attribute: "name", value: "a\tb\nc\rd" }],
+    });
+    expect(xml).toContain('value="a&#x9;b&#xA;c&#xD;d"');
+  });
+
   it("escapes condition values", async () => {
     const xml = await toFetchXml({
       entity: "account",

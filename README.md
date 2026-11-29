@@ -20,7 +20,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 | `get_attribute_metadata` | Get the definition of one column with its type-specific limits (`MaxLength`, `MinValue`/`MaxValue`, `Format`, …) |
 | `query_records` | Query records with OData $filter, $select, $orderby, $expand, and either $top or a page size; a result longer than one page returns a cursor for the next page |
 | `get_record` | Get a single record by ID |
-| `aggregate_records` | Count, sum, average, min and max of records, grouped by columns and by year, quarter, month, week or day of a date, computed by Dataverse (at most 50,000 rows and one page of groups, 5000, per query) |
+| `aggregate_records` | Count, sum, average, min and max of records, grouped by columns and by year, quarter, month, week or day of a date, computed by Dataverse (at most 50,000 rows and one page of groups per query: 5000, or 500 on an elastic table) |
 | `create_record` | Create a record |
 | `update_record` | Update a record |
 | `delete_record` | Delete a record (disabled by default, see [Safety](#safety)) |
