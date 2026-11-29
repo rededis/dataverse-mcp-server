@@ -116,17 +116,19 @@ The stdio package does not do this: it grants every group and every operation
 anyway, and the lookup would cost a request per new entity set.
 
 _Added 2026-11-28 (#200), changed 2026-11-29 (#203)._ With `actAs`, every
-request of a call goes as that user, the lookup included, except the document
-check below that only refuses; without it, as the application user. Table metadata is the same for every user, so this adds no
-check on records, but the rule is one, and a user who may not read the
-table's metadata is refused by the lookup itself (Dataverse answers 403
-`PrivilegeDenied`) before any request reaches the record. Found names are
-therefore cached per Dataverse user: one set per `actAs` object id, and one
-for the application user, shared by the tokens without `actAs`; a name one
-user found does not pass for another. A user who loses access to a table's
-metadata still passes until the process restarts; the tool's own requests
-still go as that user. The check that a document path does not lead into
-another record's folder only refuses, and stays the application user's.
+request of a call goes as that user, the entity-set lookup included; only the
+document check below, which only refuses, goes as the application user.
+Without `actAs`, every request goes as the application user. Table metadata
+is the same for every user, so this adds no check on records, but the rule
+is one, and a user who may not read the table's metadata is refused by the
+lookup itself (Dataverse answers 403 `PrivilegeDenied`) before any request
+reaches the record. Found names are therefore cached per Dataverse user:
+one set per `actAs` object id, and one for the application user, shared by
+the tokens without `actAs`; a name one user found does not pass for another.
+A user who loses access to a table's metadata still passes until the process
+restarts; the tool's own requests still go as that user. The check that a
+document path does not lead into another record's folder only refuses, and
+stays the application user's.
 
 `list_record_documents` reads more of the table's metadata than this check
 does: its logical name, its primary id column and whether document management
