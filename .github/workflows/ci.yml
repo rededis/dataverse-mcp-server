@@ -57,9 +57,12 @@ jobs:
       - name: Check
         run: npm run check
 
-  # The linters do not depend on the Node version: standalone binaries, and
-  # Knip, which does not run the code it checks. One run, on Node 24.
+  # The linters do not depend on the Node version: release binaries, a Docker
+  # image (Hadolint) and Knip, which does not run the code it checks. One
+  # run, on the release major, which moves with the docker entry in
+  # .github/dependabot.yml, not with the matrix above.
   lint:
+    # As in check above.
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -168,7 +171,8 @@ jobs:
   # The one status check branch protection requires on main, so a new matrix
   # entry is required without touching the protection. GitHub counts a
   # skipped required check as passing: without always() this job would be
-  # skipped when a job it needs fails, and the merge would go through.
+  # skipped when a job it needs fails, and the merge would go through. A
+  # deleted branch skips it, as in check above.
   ci:
     needs: [check, lint]
     if: ${{ always() && !github.event.deleted }}
