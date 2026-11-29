@@ -7,7 +7,11 @@ import {
   runFetchXml,
 } from "./shared/fetchxml.js";
 import { buildODataQuery } from "./shared/odata.js";
-import { assertEntitySetName, assertRecordId } from "./shared/paths.js";
+import {
+  assertEntitySetName,
+  assertRecordId,
+  EntitySetCatalog,
+} from "./shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
 const LIST_RECORD_DOCUMENTS_INPUT = z.object({
@@ -182,9 +186,12 @@ export function registerDocumentsReadTools(
     async ({ entity_set, id }) => {
       assertEntitySetName(entity_set);
       assertRecordId(id);
-      await entitySets?.assertExists(entity_set);
-
-      const table = await tableOf(client, entity_set);
+      // On the server, the catalog's lookup of the table is also its
+      // existence check: one metadata request, whether the name is known.
+      const table = await tableOf(
+        entitySets ?? new EntitySetCatalog(client),
+        entity_set,
+      );
       if (!table.documentManagement) {
         throw new Error(documentManagementOff(table));
       }

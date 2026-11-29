@@ -2,8 +2,7 @@
 // a percent-encoded name: shared by list_record_documents (#200) and
 // download_record_document (#94).
 
-import type { DataverseClient } from "../../client.js";
-import { findEntitySet, unknownEntitySet } from "./paths.js";
+import { type EntitySetCatalog, unknownEntitySet } from "./paths.js";
 
 interface TableDefinition {
   EntitySetName?: string;
@@ -20,16 +19,19 @@ export interface Table {
   documentManagement: boolean;
 }
 
-/** The record's table, by its entity set; an unknown one is refused. */
+const TABLE_SELECT =
+  "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled";
+
+/**
+ * The record's table, by its entity set; an unknown one is refused. Looked
+ * up through a catalog: the server's, which then needs no lookup of its own
+ * for the name (ADR-0002 §4), or one on the call's client.
+ */
 export async function tableOf(
-  client: DataverseClient,
+  catalog: EntitySetCatalog,
   entitySet: string,
 ): Promise<Table> {
-  const table = await findEntitySet<TableDefinition>(
-    client,
-    entitySet,
-    "EntitySetName,LogicalName,PrimaryIdAttribute,IsDocumentManagementEnabled",
-  );
+  const table = await catalog.lookUp<TableDefinition>(entitySet, TABLE_SELECT);
   if (!table?.LogicalName || !table.PrimaryIdAttribute) {
     throw unknownEntitySet(entitySet);
   }

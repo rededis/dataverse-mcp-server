@@ -105,9 +105,9 @@ The server checks the `entity_set` of each data tool (`query_records`,
 `list_record_documents`, and `download_record_document`, which read the
 record first) against the
 metadata (`EntityDefinitions?$filter=EntitySetName eq '…'`, looked up as the
-application user, found names cached for the life of the process), so that a
-data tool cannot reach an unbound function or action by its name. There the
-name can stand alone as the first path segment (`/WhoAmI`). A bound
+user the call goes as, found names cached for the life of the process), so
+that a data tool cannot reach an unbound function or action by its name.
+There the name can stand alone as the first path segment (`/WhoAmI`). A bound
 `invoke_action` or `invoke_function` is not checked: its entity set is always
 followed by `(<id>)` and the namespaced operation, so a name that is not a
 table only gets an error from Dataverse.
@@ -115,12 +115,28 @@ table only gets an error from Dataverse.
 The stdio package does not do this: it grants every group and every operation
 anyway, and the lookup would cost a request per new entity set.
 
-_Added 2026-11-28 (#200)._ `list_record_documents` reads more of the table's
-metadata than this check does: its logical name, its primary id column and
-whether document management is on. It reads them in a request of its own,
-on stdio as well, made with the call's client: for a token with `actAs`, as
-that user, like the rest of the call. The existence check above stays the
-application user's.
+_Added 2026-11-28 (#200), changed 2026-11-29 (#203)._ With `actAs`, every
+request of a call goes as that user, the entity-set lookup included; only the
+document check below, which only refuses, goes as the application user.
+Without `actAs`, every request goes as the application user. Table metadata
+is the same for every user, so this adds no check on records, but the rule
+is one, and a user who may not read the table's metadata is refused by the
+lookup itself (Dataverse answers 403 `PrivilegeDenied`) before any request
+reaches the record. Found names are therefore cached per Dataverse user:
+one set per `actAs` object id, and one for the application user, shared by
+the tokens without `actAs`; a name one user found does not pass for another.
+A user who loses access to a table's metadata still passes until the process
+restarts; the tool's own requests still go as that user. The check that a
+document path does not lead into another record's folder only refuses, and
+stays the application user's.
+
+`list_record_documents` reads more of the table's metadata than this check
+does: its logical name, its primary id column and whether document management
+is on. On the server that one request, made through the catalog, is also the
+existence check, and records a found name in the user's set: one metadata
+request per call, whether the name is cached or not. On stdio it is made with
+the call's client. `download_record_document` keeps the check followed by a
+request of its own.
 
 ### 5. A write does only what its tool says
 
@@ -187,8 +203,12 @@ from the `Microsoft.Dynamics.CRM.lookuplogicalname` annotation of the lookup
   included, nor create related records in one call: both are done by separate
   calls, or wait for an explicit rule (see Not decided).
 - A role lists every table it may write and every operation it may call.
-- The server spends one metadata request per distinct entity set per process,
-  plus one per call that names an unknown entity set.
+- The server spends one metadata request per distinct entity set per Dataverse
+  user per process (each `actAs` user, and the application user for the
+  tokens without `actAs`), plus one per call that names an unknown entity
+  set. `list_record_documents` spends one on every call;
+  `download_record_document` and the document read spend one on every call
+  besides the check.
 
 _Added 2026-10-13 with #78._ Each refusal these rules make throws a
 `RefusedError` with a `check` name, and the server's audit log records that

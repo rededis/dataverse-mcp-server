@@ -14,7 +14,7 @@ import { escapeODataString } from "./odata.js";
 import {
   assertEntitySetName,
   assertRecordId,
-  type EntitySetCatalog,
+  EntitySetCatalog,
 } from "./paths.js";
 
 /** The size limit when none is configured: 25 MiB. */
@@ -176,7 +176,7 @@ async function resolveRecordFolder(
   assertRecordId(id);
   await entitySets?.assertExists(entitySet);
 
-  const table = await tableOf(client, entitySet);
+  const table = await tableOf(new EntitySetCatalog(client), entitySet);
   if (!table.documentManagement) {
     throw new DocumentError(
       "document-management-off",

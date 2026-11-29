@@ -91,7 +91,8 @@ describe("EntitySetCatalog", () => {
   });
 
   // The server builds a catalog per request, on that call's client, so the
-  // lookup is counted for the call; the names found are shared (#78).
+  // lookup is counted for the call; the names found are shared by the calls
+  // of one Dataverse user (#78, #203).
   it("shares the names found between catalogs given the same set", async () => {
     const client = metadataClient(["accounts"]);
     const known = new Set<string>();
@@ -100,6 +101,23 @@ describe("EntitySetCatalog", () => {
     await new EntitySetCatalog(asClient, known).assertExists("accounts");
     await new EntitySetCatalog(asClient, known).assertExists("accounts");
     expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
+  // list_record_documents' table lookup is its check (#203).
+  it("finds a table each time it is asked, and remembers the name found", async () => {
+    const client = metadataClient(["accounts"]);
+    const catalog = new EntitySetCatalog(client as unknown as DataverseClient);
+
+    expect(await catalog.lookUp("accounts", "EntitySetName")).toEqual({
+      EntitySetName: "accounts",
+    });
+    expect(await catalog.lookUp("accounts", "EntitySetName")).toBeDefined();
+    expect(await catalog.lookUp("WhoAmI", "EntitySetName")).toBeUndefined();
+    expect(client.get).toHaveBeenCalledTimes(3);
+
+    await catalog.assertExists("accounts");
+    await expect(catalog.assertExists("WhoAmI")).rejects.toThrow(/Unknown/);
+    expect(client.get).toHaveBeenCalledTimes(4);
   });
 });
 
