@@ -41,6 +41,10 @@ interface OptionLabel {
 export interface RawOption {
   Value: number;
   Label?: OptionLabel;
+  // Status Reason options (StatusOptionMetadata) only: the statecode the option
+  // belongs to, and its transitions (see status-transitions.ts).
+  State?: number | null;
+  TransitionData?: string | null;
 }
 
 export interface RawOptionSet {
@@ -91,7 +95,7 @@ export function globalOptionSetNotFound(name: string): Error {
   return new Error(`Global OptionSet not found: '${name}'`);
 }
 
-export interface ChoiceAttributeRow {
+interface ChoiceAttributeRow {
   LogicalName: string;
   OptionSet?: RawOptionSet;
 }
@@ -109,6 +113,15 @@ function castRequests(
   }));
 }
 
+export const STATUS_ATTRIBUTE_CAST =
+  "Microsoft.Dynamics.CRM.StatusAttributeMetadata";
+
+export interface CastChoiceAttributeRow extends ChoiceAttributeRow {
+  // The cast that returned the row, which is the column's type: the row itself
+  // does not say whether it is a Status column.
+  cast: (typeof CHOICE_ATTRIBUTE_CASTS)[number];
+}
+
 // Fans the same query out across every concrete choice cast and concatenates the
 // rows. A cast that does not match simply returns an empty collection rather than
 // an error, so the caller can treat "no rows at all" as "not a choice column".
@@ -120,11 +133,13 @@ export async function fetchChoiceAttributes(
   client: { get(path: string): Promise<unknown> },
   attributesPath: string,
   query: string,
-): Promise<ChoiceAttributeRow[]> {
+): Promise<CastChoiceAttributeRow[]> {
   const responses = await Promise.all(
-    castRequests(client, attributesPath, query).map((r) => r.request),
+    castRequests(client, attributesPath, query).map(async ({ cast, request }) =>
+      ((await request).value ?? []).map((row) => ({ ...row, cast })),
+    ),
   );
-  return responses.flatMap((r) => r.value ?? []);
+  return responses.flat();
 }
 
 export interface ChoiceAttributeFanOut {

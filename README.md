@@ -66,7 +66,7 @@ Verify the result with `get_picklist_options`: a bound column reports `is_global
 ### Picklist option management
 | Tool | Description |
 |------|-------------|
-| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]` |
+| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]`; for a Status column also each option's `state` and `transitions` (the status transition matrix) |
 | `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`) |
 | `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`) |
 | `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`) |
@@ -91,6 +91,26 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 `is_global` is the answer to "does this column reuse an org-wide list, or does it own a private copy?" — matching values prove nothing on their own, and a column with a local set reports an auto-generated name like `opportunity_prioritycode` with `is_global: false`. To confirm *which* global set a column is bound to, compare its `metadata_id` against the one returned by `get_picklist_options { option_set_name: … }`.
 
 The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` / `statuscode` can be read the same way as a custom choice column.
+
+#### Status transitions
+
+A table can restrict which status reason a record may move to. For a Status column (`statuscode`), `get_picklist_options` returns that matrix: `enforce_state_transitions` (the table's `EnforceStateTransitions`) next to `options`, and on each option its `state` (the `statecode` value it belongs to) and `transitions` (the status reason values a record may move to from it):
+
+```jsonc
+{
+  "option_set": { "name": "contoso_ticket_statuscode", "is_global": false, "metadata_id": "…" },
+  "enforce_state_transitions": true,
+  "options": [
+    { "value": 1, "label": "New", "state": 0, "transitions": [2, 3] },
+    { "value": 2, "label": "In Progress", "state": 0, "transitions": [3] },
+    { "value": 3, "label": "Closed", "state": 1, "transitions": [] }
+  ]
+}
+```
+
+`transitions: []` means no move from that status reason is allowed. `transitions: null` means `enforce_state_transitions` is `false`, and the matrix does not apply. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
+
+Other choice columns return no `state`, `transitions` or `enforce_state_transitions`.
 
 `get_entity_metadata` reports the same identity per column as a compact `option_set` summary with an `option_count` instead of the values themselves — read the values for a single column with `get_picklist_options`:
 

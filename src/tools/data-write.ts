@@ -77,7 +77,7 @@ export function registerDataWriteTools(
       "update_record",
       {
         description:
-          "Change the given columns of an existing record by its GUID; columns not in data keep their values. A record that does not exist is a 404 error: this tool never creates one (use create_record). Returns a confirmation text, not the record; read it back with get_record if needed.",
+          'Change the given columns of an existing record by its GUID; columns not in data keep their values. A record that does not exist is a 404 error: this tool never creates one (use create_record). Returns a confirmation text, not the record; read it back with get_record if needed. When a change of statuscode fails with 0x8004f00e ("does not have valid status code"), the table may forbid that transition: read the allowed ones in transitions of get_picklist_options on the statuscode column.',
         inputSchema: UPDATE_RECORD_INPUT,
       },
       async ({ entity_set, id, data }) => {

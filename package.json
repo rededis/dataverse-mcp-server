@@ -58,6 +58,7 @@
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@xmldom/xmldom": "^0.9.12",
     "dotenv": "^18.0.9",
     "zod": "^4.6.7"
   },
