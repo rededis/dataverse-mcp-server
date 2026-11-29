@@ -33,7 +33,7 @@ const MONEY_TYPE_MISMATCH = "0x80060888";
  * The rows of one page of a FetchXML result. Aggregate results are paged
  * too (morerecords, a paging cookie); a full page may have more after it.
  */
-const MAX_GROUPS = 5000;
+const FETCH_PAGE_SIZE = 5000;
 
 /** The groupings a date grouping needs on the same column to be a period. */
 const PERIOD_NEEDS: Record<DateGrouping, DateGrouping[]> = {
@@ -262,10 +262,11 @@ function fetchValue(value: Scalar): string {
 function conditionOf(f: NonNullable<Args["filter"]>[number]): FetchCondition {
   const attribute = f.column;
   // The input schema has checked the values each operator takes.
-  switch (OPERATOR_ARITY[f.op]) {
-    case "none":
-      return { attribute, operator: f.op as "null" | "not-null" };
-    case "list":
+  switch (f.op) {
+    case "null":
+    case "not-null":
+      return { attribute, operator: f.op };
+    case "in":
       return {
         attribute,
         operator: "in",
@@ -274,7 +275,7 @@ function conditionOf(f: NonNullable<Args["filter"]>[number]): FetchCondition {
     default:
       return {
         attribute,
-        operator: f.op as Exclude<typeof f.op, "in" | "null" | "not-null">,
+        operator: f.op,
         value: fetchValue(f.value as Scalar),
       };
   }
@@ -394,9 +395,9 @@ export function registerAggregateRecordsTool(
       }
 
       // The groups past one page would be lost without a word.
-      if (rows.length >= MAX_GROUPS) {
+      if (rows.length >= FETCH_PAGE_SIZE) {
         throw new Error(
-          `The query has ${MAX_GROUPS} groups or more, and only one page of ${MAX_GROUPS} is read: some groups would be missing. Narrow the filter, or group by fewer or coarser columns (year and month instead of day).`,
+          `The query has ${FETCH_PAGE_SIZE} groups or more, and only one page of ${FETCH_PAGE_SIZE} is read: some groups would be missing. Narrow the filter, or group by fewer or coarser columns (year and month instead of day).`,
         );
       }
 
