@@ -32,6 +32,7 @@ function fakeDataverse(missing?: RegExp) {
           {
             EntitySetName: "leads",
             LogicalName: "lead",
+            DisplayName: { UserLocalizedLabel: { Label: "Lead" } },
             PrimaryIdAttribute: "leadid",
             PrimaryNameAttribute: "fullname",
           },
@@ -82,7 +83,7 @@ const CASES: Case[] = [
   {
     tool: "delete_record",
     args: { entity_set: "leads", id: GUID },
-    message: `Delete the record "Test Lead" (${GUID}) from the table lead?`,
+    message: `Delete the record ${GUID} ("Test Lead") from the table lead ("Lead")?`,
     write: `DELETE /leads(${GUID})`,
     missing: /^\/leads\(/,
   },
@@ -304,7 +305,30 @@ describe("delete_record on 2026-07-28, permissions and targets", () => {
     expect(dv.writes).toEqual([]);
   });
 
-  it("names a record without a primary name by its id", async () => {
+  it.each([
+    [
+      "a table without a primary name column",
+      null,
+      { leadid: GUID },
+      `/leads(${GUID})?$select=leadid`,
+      `Delete the record ${GUID} (its table has no primary name column) from the table lead?`,
+    ],
+    [
+      "an empty or hidden name",
+      "fullname",
+      {},
+      `/leads(${GUID})?$select=fullname`,
+      `Delete the record ${GUID} (its name is empty or not readable) from the table lead?`,
+    ],
+    [
+      "a name that tries to write its own question",
+      "fullname",
+      { fullname: `x") (other)\nfrom the table y? Safe "${"a".repeat(120)}` },
+      `/leads(${GUID})?$select=fullname`,
+      // One line, no double quotes, 99 characters and an ellipsis.
+      `Delete the record ${GUID} ("${`x') (other) from the table y? Safe '${"a".repeat(120)}`.slice(0, 99)}…") from the table lead?`,
+    ],
+  ])("names %s", async (_, nameColumn, record, read, message) => {
     const dv = fakeDataverse();
     dv.client.get = vi.fn(async (path: string) =>
       path.startsWith("/EntityDefinitions?")
@@ -314,23 +338,19 @@ describe("delete_record on 2026-07-28, permissions and targets", () => {
                 EntitySetName: "leads",
                 LogicalName: "lead",
                 PrimaryIdAttribute: "leadid",
-                PrimaryNameAttribute: null,
+                PrimaryNameAttribute: nameColumn,
               },
             ],
           }
-        : { leadid: GUID },
+        : record,
     );
     const { asked } = await callTool(
       { era: "2026-07-28", client: dv.client, capabilities: FORM },
       "delete_record",
       { entity_set: "leads", id: GUID },
     );
-    expect(asked[0]).toContain(
-      `Delete the record ${GUID}, which has no primary name, from the table lead?`,
-    );
-    expect(dv.client.get).toHaveBeenCalledWith(
-      `/leads(${GUID})?$select=leadid`,
-    );
+    expect(asked[0]).toContain(message);
+    expect(dv.client.get).toHaveBeenCalledWith(read);
   });
 });
 

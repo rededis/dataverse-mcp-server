@@ -97,6 +97,22 @@ export function globalOptionSetNotFound(name: string): Error {
 }
 
 /**
+ * Refuses a name of a location validatePicklistLocation accepted that is not
+ * a logical name: the Global OptionSet's, or the table's and column's.
+ */
+export function assertLocationNames(location: PicklistLocation): void {
+  if (location.option_set_name) {
+    assertLogicalName(location.option_set_name, "option set name");
+    return;
+  }
+  assertLogicalName(location.entity_logical_name ?? "", "entity logical name");
+  assertLogicalName(
+    location.attribute_logical_name ?? "",
+    "attribute logical name",
+  );
+}
+
+/**
  * The OptionSet at a location validatePicklistLocation accepted, with its
  * options: a Global one by name, or the one a choice column holds. One that
  * does not exist is an error. Shared by get_picklist_options and the
@@ -106,8 +122,8 @@ export async function readOptionSet(
   client: { get(path: string): Promise<unknown> },
   location: PicklistLocation,
 ): Promise<RawOptionSet> {
+  assertLocationNames(location);
   if (location.option_set_name) {
-    assertLogicalName(location.option_set_name, "option set name");
     const escaped = escapeODataString(location.option_set_name);
     const query = buildODataQuery({
       $select: `${OPTION_SET_IDENTITY_SELECT},Options`,
@@ -128,8 +144,6 @@ export async function readOptionSet(
   // validatePicklistLocation guarantees both are present when option_set_name is absent
   const entity = location.entity_logical_name ?? "";
   const attr = location.attribute_logical_name ?? "";
-  assertLogicalName(entity, "entity logical name");
-  assertLogicalName(attr, "attribute logical name");
   const entityEscaped = escapeODataString(entity);
   const attrEscaped = escapeODataString(attr);
   const query = buildODataQuery({

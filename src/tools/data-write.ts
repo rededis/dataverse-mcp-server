@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { DataverseClient } from "../client.js";
 import { allowsNothing, assertAllowed, NO_PERMISSIONS } from "./permissions.js";
-import { confirmDelete } from "./shared/confirm.js";
+import { deleteAfterConfirm, quoted } from "./shared/confirm.js";
 import {
   assertBodyWithin,
   assertEntitySetName,
@@ -45,6 +45,7 @@ const DELETE_RECORD_DISABLED_INPUT = z.object({
 interface RecordTable {
   EntitySetName?: string;
   LogicalName?: string;
+  DisplayName?: { UserLocalizedLabel?: { Label?: string } | null };
   PrimaryIdAttribute?: string | null;
   PrimaryNameAttribute?: string | null;
 }
@@ -61,7 +62,7 @@ async function describeRecord(
   const { client, entity_set, id } = target;
   const table = await tables.lookUp<RecordTable>(
     entity_set,
-    "EntitySetName,LogicalName,PrimaryIdAttribute,PrimaryNameAttribute",
+    "EntitySetName,LogicalName,DisplayName,PrimaryIdAttribute,PrimaryNameAttribute",
   );
   if (!table) throw unknownEntitySet(entity_set);
   const nameColumn = table.PrimaryNameAttribute ?? undefined;
@@ -69,12 +70,14 @@ async function describeRecord(
   const record = (await client.get(
     `/${entity_set}(${id})${select ? `?$select=${encodeURIComponent(select)}` : ""}`,
   )) as Record<string, unknown>;
-  const name = nameColumn ? record[nameColumn] : undefined;
-  const named =
-    typeof name === "string" && name !== ""
-      ? `the record "${name}" (${id})`
-      : `the record ${id}, which has no primary name,`;
-  return `Delete ${named} from the table ${table.LogicalName ?? entity_set}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
+  const value = nameColumn ? record[nameColumn] : undefined;
+  const name = quoted(typeof value === "string" ? value : undefined);
+  // An empty name and one that field security hides come back the same.
+  const named = !nameColumn
+    ? " (its table has no primary name column)"
+    : name || " (its name is empty or not readable)";
+  const tableName = `${table.LogicalName ?? entity_set}${quoted(table.DisplayName?.UserLocalizedLabel?.Label)}`;
+  return `Delete the record ${id}${named} from the table ${tableName}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
 }
 
 // Each handler checks its arguments in the same order: their shape, then the
@@ -85,13 +88,9 @@ export function registerDataWriteTools(
   server: ToolRegistrar,
   deps: ToolDeps,
 ): void {
-  const {
-    client,
-    entitySets,
-    deleteStubs = false,
-    legacyClientCapabilities,
-  } = deps;
+  const { client, entitySets, deleteStubs = false } = deps;
   const permissions = deps.permissions ?? NO_PERMISSIONS;
+  const deleteConfirmed = deleteAfterConfirm(deps);
 
   if (!allowsNothing(permissions.create)) {
     server.registerTool(
@@ -160,7 +159,7 @@ export function registerDataWriteTools(
         // On every round, not only the asking one: the accepted retry and a
         // client that is not asked delete by this check alone (ADR-0002 §4).
         await entitySets?.assertExists(entity_set);
-        const question = await confirmDelete(ctx, legacyClientCapabilities, {
+        return deleteConfirmed(ctx, {
           target: `record ${id} from ${entity_set}`,
           ask: () =>
             describeRecord(entitySets ?? new EntitySetCatalog(client), {
@@ -168,17 +167,18 @@ export function registerDataWriteTools(
               entity_set,
               id,
             }),
+          run: async () => {
+            await client.delete(`/${entity_set}(${id})`);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Record ${id} deleted successfully.`,
+                },
+              ],
+            };
+          },
         });
-        if (question) return question;
-        await client.delete(`/${entity_set}(${id})`);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Record ${id} deleted successfully.`,
-            },
-          ],
-        };
       },
     );
   } else if (deleteStubs) {

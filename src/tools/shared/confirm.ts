@@ -6,6 +6,7 @@
 // Either way the handler runs from the top on the second round.
 
 import {
+  type CallToolResult,
   CLIENT_CAPABILITIES_META_KEY,
   type ClientCapabilities,
   type InputRequiredResult,
@@ -60,12 +61,23 @@ export function supportsFormElicitation(
   return modes.form !== undefined || modes.url === undefined;
 }
 
-/** ` ("<label>")` for a question, or nothing when there is no label. */
+const LABEL_MAX = 100;
+
+/**
+ * ` ("<label>")` for a question, or nothing when there is no label. The
+ * label is Dataverse data, so it is kept on one line, without double quotes
+ * and to LABEL_MAX characters: a name cannot write its own text into what
+ * the user confirms.
+ */
 export function quoted(label: string | null | undefined): string {
-  return label ? ` ("${label}")` : "";
+  const flat = (label ?? "").replace(/\s+/g, " ").replaceAll('"', "'").trim();
+  if (flat === "") return "";
+  const short =
+    flat.length > LABEL_MAX ? `${flat.slice(0, LABEL_MAX - 1)}…` : flat;
+  return ` ("${short}")`;
 }
 
-export interface ConfirmDelete {
+interface ConfirmedDelete {
   /** What is deleted, from the arguments alone: for the decline and cancel errors. */
   target: string;
   /**
@@ -74,39 +86,49 @@ export interface ConfirmDelete {
    * exist fails here, before anything is asked.
    */
   ask: () => Promise<string>;
+  /** The delete itself and the tool's result, once it may go ahead. */
+  run: () => Promise<CallToolResult>;
 }
 
-/**
- * Asks the user to confirm a delete. Returns the input-required result the
- * handler returns as it is, or undefined when the delete goes ahead: on
- * accept, and in a client that cannot show a form, which deletes without
- * asking as before: there the permission check is the only guard. Decline
- * and cancel throw a
- * NotConfirmedError.
- *
- * `ctx` is absent only when a test calls the handler directly.
- */
-export async function confirmDelete(
+/** A delete tool's sequence after its own checks: ask, then delete. */
+export type DeleteAfterConfirm = (
   ctx: ServerContext | undefined,
-  legacy: LegacyClientCapabilities | undefined,
-  { target, ask }: ConfirmDelete,
-): Promise<InputRequiredResult | undefined> {
-  if (!ctx || !supportsFormElicitation(declaredCapabilities(ctx, legacy))) {
-    return undefined;
-  }
-  const answer = inputResponse(ctx.mcpReq.inputResponses, CONFIRM);
-  if (answer.kind === "elicit") {
-    if (answer.action === "accept") return undefined;
-    throw new NotConfirmedError(answer.action, target);
-  }
-  // Accept alone confirms, so the form has no fields: the message says what
-  // goes, and Accept / Decline is the whole answer.
-  return inputRequired({
-    inputRequests: {
-      [CONFIRM]: inputRequired.elicit({
-        message: await ask(),
-        requestedSchema: { type: "object", properties: {} },
-      }),
-    },
-  });
+  steps: ConfirmedDelete,
+) => Promise<CallToolResult | InputRequiredResult>;
+
+/**
+ * The one place where a delete is asked about and run, for all four delete
+ * tools, bound to where the client's capabilities come from. A tool group
+ * builds it once from its deps.
+ *
+ * The delete runs on accept, and at once in a client that cannot show a
+ * form: there the permission check is the only guard. Otherwise the call
+ * returns the input-required result, or throws a NotConfirmedError on
+ * decline and cancel. `ctx` is absent only when a test calls the handler
+ * directly.
+ */
+export function deleteAfterConfirm(deps: {
+  legacyClientCapabilities?: LegacyClientCapabilities;
+}): DeleteAfterConfirm {
+  const legacy = deps.legacyClientCapabilities;
+  return async (ctx, { target, ask, run }) => {
+    if (!ctx || !supportsFormElicitation(declaredCapabilities(ctx, legacy))) {
+      return run();
+    }
+    const answer = inputResponse(ctx.mcpReq.inputResponses, CONFIRM);
+    if (answer.kind === "elicit") {
+      if (answer.action === "accept") return run();
+      throw new NotConfirmedError(answer.action, target);
+    }
+    // Accept alone confirms, so the form has no fields: the message says
+    // what goes, and Accept / Decline is the whole answer.
+    return inputRequired({
+      inputRequests: {
+        [CONFIRM]: inputRequired.elicit({
+          message: await ask(),
+          requestedSchema: { type: "object", properties: {} },
+        }),
+      },
+    });
+  };
 }

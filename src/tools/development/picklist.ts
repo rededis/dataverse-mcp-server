@@ -1,6 +1,10 @@
 import { z } from "zod";
-import { confirmDelete, quoted } from "../shared/confirm.js";
-import { flattenOption, readOptionSet } from "../shared/optionset.js";
+import { deleteAfterConfirm, quoted } from "../shared/confirm.js";
+import {
+  assertLocationNames,
+  flattenOption,
+  readOptionSet,
+} from "../shared/optionset.js";
 import {
   LOCATION_SHAPE,
   type PicklistLocation,
@@ -92,7 +96,8 @@ export function registerPicklistWriteTools(
   server: ToolRegistrar,
   deps: ToolDeps,
 ): void {
-  const { client, legacyClientCapabilities } = deps;
+  const { client } = deps;
+  const deleteConfirmed = deleteAfterConfirm(deps);
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -164,7 +169,7 @@ export function registerPicklistWriteTools(
       "delete_picklist_option",
       {
         description:
-          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked and the option is deleted at once, so unless you know the client shows the question, warn the user before calling.",
+          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once.",
         inputSchema: DELETE_PICKLIST_OPTION_INPUT,
       },
       async (params, ctx) => {
@@ -172,7 +177,9 @@ export function registerPicklistWriteTools(
         const where = params.option_set_name
           ? `the Global OptionSet ${params.option_set_name}`
           : `the column ${params.entity_logical_name}.${params.attribute_logical_name}`;
-        const question = await confirmDelete(ctx, legacyClientCapabilities, {
+        // On every path, not only the one that reads the option set to ask.
+        assertLocationNames(params);
+        return deleteConfirmed(ctx, {
           target: `option ${params.value} from ${where}`,
           ask: async () => {
             const optionSet = await readOptionSet(client, params);
@@ -184,22 +191,23 @@ export function registerPicklistWriteTools(
             }
             return `Delete the option ${params.value}${quoted(option.label)} from ${where}? Records that hold this value keep the number, which no longer has a label.`;
           },
+          run: async () => {
+            const body: Record<string, unknown> = { Value: params.value };
+            addLocationToBody(body, params);
+            if (params.solution_unique_name) {
+              body.SolutionUniqueName = params.solution_unique_name;
+            }
+            await client.post("/DeleteOptionValue", body);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Option ${params.value} deleted successfully.`,
+                },
+              ],
+            };
+          },
         });
-        if (question) return question;
-        const body: Record<string, unknown> = { Value: params.value };
-        addLocationToBody(body, params);
-        if (params.solution_unique_name) {
-          body.SolutionUniqueName = params.solution_unique_name;
-        }
-        await client.post("/DeleteOptionValue", body);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Option ${params.value} deleted successfully.`,
-            },
-          ],
-        };
       },
     );
   } else {
