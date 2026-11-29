@@ -35,7 +35,7 @@ export const CHOICE_ATTRIBUTE_CASTS = [
 // binding signal: verified live, it resolves to the column's own local set for a
 // locally-defined column rather than returning null, so it cannot tell the two
 // cases apart. IsGlobal on the expanded OptionSet is the reliable indicator.
-export const OPTION_SET_IDENTITY_SELECT = "Name,IsGlobal,MetadataId";
+const OPTION_SET_IDENTITY_SELECT = "Name,IsGlobal,MetadataId";
 export const OPTION_SET_EXPAND = `OptionSet($select=${OPTION_SET_IDENTITY_SELECT},Options)`;
 
 interface OptionLabel {
@@ -160,7 +160,7 @@ export async function readOptionSet(
   return row.OptionSet;
 }
 
-export interface ChoiceAttributeRow {
+interface ChoiceAttributeRow {
   LogicalName: string;
   OptionSet?: RawOptionSet;
 }
@@ -185,7 +185,7 @@ function castRequests(
 // Rejects if any cast fails. That is required wherever an empty result is given
 // meaning: swallowing a failed Picklist cast would turn a transient error into a
 // confident "not a choice column", which is a wrong answer rather than a failure.
-export async function fetchChoiceAttributes(
+async function fetchChoiceAttributes(
   client: { get(path: string): Promise<unknown> },
   attributesPath: string,
   query: string,

@@ -164,7 +164,7 @@ export function registerPicklistWriteTools(
       "delete_picklist_option",
       {
         description:
-          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once, so warn the user before calling there.",
+          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked and the option is deleted at once, so unless you know the client shows the question, warn the user before calling.",
         inputSchema: DELETE_PICKLIST_OPTION_INPUT,
       },
       async (params, ctx) => {

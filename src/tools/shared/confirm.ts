@@ -46,6 +46,8 @@ function declaredCapabilities(
  * True when the client can show a form: the SDK's own rule, so a question is
  * never sent where the SDK would refuse it. `elicitation.form` counts, and so
  * does a bare `elicitation: {}`; `elicitation: { url: {} }` alone does not.
+ *
+ * @internal Exported for its tests: a pure function, checked shape by shape.
  */
 export function supportsFormElicitation(
   capabilities: ClientCapabilities | undefined,

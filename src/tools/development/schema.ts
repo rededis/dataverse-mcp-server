@@ -1041,7 +1041,7 @@ export function registerSchemaTools(
       "delete_attribute",
       {
         description:
-          "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Before deleting, the server asks the user to confirm, naming the column and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the column is deleted at once, so confirm with the user before calling there. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
+          "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Before deleting, the server asks the user to confirm, naming the column and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked and the column is deleted at once, so unless you know the client shows the question, confirm with the user before calling. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
         inputSchema: DELETE_ATTRIBUTE_INPUT,
       },
       async ({ entity_logical_name, attribute_logical_name }, ctx) => {

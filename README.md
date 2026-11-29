@@ -281,7 +281,7 @@ Destructive operations are **disabled by default** to prevent accidental data lo
 
 When the flag is off, each tool registers as a stub that returns an instructional error instead of performing the delete. To enable, add `DATAVERSE_ALLOW_DELETE=true` to your `.env` file and restart the MCP server.
 
-When deleting is allowed, each of the four tools asks the user to confirm before it deletes, if the client supports elicitation. The question names what goes: the table, record id and primary name of a record; the column or key and its table; the option's value and label. Declining or dismissing the question deletes nothing, and the agent gets an error that says which. A client without elicitation is not asked: the delete runs at once, with the flag as the only guard. On the HTTP server, `delete_record` asks the same way, after the role's `delete` list allows the entity set. Headless Claude Code (`claude -p`) dismisses every question without showing it, so it cannot delete with these tools.
+When deleting is allowed, each of the four tools asks the user to confirm before it deletes, if the client supports elicitation. The question names what goes: the table, record id and primary name of a record; the column or key and its table; the option's value and label. Declining or dismissing the question deletes nothing, and the agent gets an error that says which. A client without elicitation is not asked: the delete runs at once, with the flag as the only guard. On the HTTP server, `delete_record` asks the same way, after the role's `delete` list allows the entity set. Headless Claude Code 2.1.326 (`claude -p`) dismisses every question without showing it, so it cannot delete with these tools.
 
 ## License
 
