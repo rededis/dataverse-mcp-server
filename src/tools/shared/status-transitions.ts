@@ -19,8 +19,9 @@ import type { RawOption } from "./optionset.js";
 // given with confidence.
 function parseXml(xml: string) {
   try {
-    // onErrorStopParsing turns every error into a ParseError and keeps xmldom
-    // from printing it to stderr.
+    // With onErrorStopParsing, an error stops parsing with a ParseError, as a
+    // fatal error does anyway; warnings are ignored. Passing any onError also
+    // keeps xmldom from writing to console.error.
     return new DOMParser({ onError: onErrorStopParsing }).parseFromString(
       xml,
       "text/xml",

@@ -396,23 +396,19 @@ export function registerMetadataReadTools(
           );
         }
       }
-      const options = optionSet.Options ?? [];
+      // A const, so the closure below sees it narrowed.
       const enforce = enforceStateTransitions;
-      const payload =
-        enforce === undefined
-          ? {
-              option_set: flattenOptionSet(optionSet),
-              options: options.map(flattenOption),
-            }
-          : {
-              option_set: flattenOptionSet(optionSet),
-              enforce_state_transitions: enforce,
-              options: options.map((opt) => ({
-                ...flattenOption(opt),
-                state: opt.State ?? null,
-                transitions: statusTransitions(opt, enforce),
-              })),
-            };
+      const payload = {
+        option_set: flattenOptionSet(optionSet),
+        ...(enforce !== undefined && { enforce_state_transitions: enforce }),
+        options: (optionSet.Options ?? []).map((opt) => ({
+          ...flattenOption(opt),
+          ...(enforce !== undefined && {
+            state: opt.State ?? null,
+            transitions: statusTransitions(opt, enforce),
+          }),
+        })),
+      };
       return {
         content: [
           { type: "text" as const, text: JSON.stringify(payload, null, 2) },

@@ -113,7 +113,9 @@ function castRequests(
   }));
 }
 
-export const STATUS_ATTRIBUTE_CAST =
+// Typed as a member of the list, so a rename there that misses this one fails
+// to compile instead of quietly dropping the Status branch.
+export const STATUS_ATTRIBUTE_CAST: (typeof CHOICE_ATTRIBUTE_CASTS)[number] =
   "Microsoft.Dynamics.CRM.StatusAttributeMetadata";
 
 export interface CastChoiceAttributeRow extends ChoiceAttributeRow {
