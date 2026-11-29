@@ -37,6 +37,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 - The startup and shutdown messages are written to stderr; stdout carries only audit lines (#78).
 - `@modelcontextprotocol/server` 2.4 instead of 2.3 (#119).
 - **BREAKING:** `get_entity_schema` is renamed `get_entity_metadata` and works as before; its description points to `get_attribute_metadata` for the limits of one column. The descriptions of `list_entities`, `get_picklist_options` and `create_record` use the new name (#199).
+- `get_entity_metadata` answers a table that does not exist with `Entity not found: <table>`, and its description says that such a table is an error. The audit line logs it as Dataverse's 404 with its code (#213).
 
 ### Security
 

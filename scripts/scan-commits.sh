@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Scans commits for environment hosts and tenant or client IDs with the
 # rules in .betterleaks.toml (#124): their diffs, a merge commit against its
-# first parent, and their messages. The ci job and the pre-push hook both
-# call it (#167), so the two scans cannot drift apart.
+# first parent, and their messages. The lint job in ci.yml and the pre-push
+# hook both call it (#167), so the two scans cannot drift apart.
 #
 #   scan-commits.sh <betterleaks binary> <git log revisions>...
 #
