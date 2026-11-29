@@ -26,11 +26,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every check of package.json's check script, on each Node major the
-  # package supports by engines in package.json (#197). A new major is one
-  # more entry in the list; the ci job below makes it required. Releases and the server image stay on one major (see the docker
-  # entry in .github/dependabot.yml). The pre-commit hook runs only the
-  # script's lint and typecheck.
+  # Every check of package.json's check script, on each LTS Node major from
+  # the floor in engines of package.json (#197). The list is kept by hand: a
+  # new major is one more entry, and the ci job below makes it required.
+  # Releases and the server image stay on one major (see the docker entry in
+  # .github/dependabot.yml). The pre-commit hook runs only the script's lint
+  # and typecheck.
   check:
     # Deleting a maint branch is a push too: the run falls back to the default
     # branch's tip and would report on a commit the push did not touch.
@@ -57,7 +58,7 @@ jobs:
         run: npm run check
 
   # The linters do not depend on the Node version: standalone binaries, and
-  # Knip, which reads the sources without running them. One run, on Node 24.
+  # Knip, which does not run the code it checks. One run, on Node 24.
   lint:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
