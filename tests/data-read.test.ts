@@ -91,7 +91,8 @@ describe("EntitySetCatalog", () => {
   });
 
   // The server builds a catalog per request, on that call's client, so the
-  // lookup is counted for the call; the names found are shared (#78).
+  // lookup is counted for the call; the names found are shared by the calls
+  // of one Dataverse user (#78, #203).
   it("shares the names found between catalogs given the same set", async () => {
     const client = metadataClient(["accounts"]);
     const known = new Set<string>();

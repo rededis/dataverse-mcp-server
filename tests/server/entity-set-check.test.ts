@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DataverseAuth } from "../../src/auth.js";
 import { DataverseClient } from "../../src/client.js";
 import type { HttpRequest, HttpResponse } from "../../src/executor.js";
@@ -38,12 +38,12 @@ const json = (body: unknown, status = 200) =>
     body: JSON.stringify(body),
   }) as HttpResponse;
 
-// The answer the dev org gave such a user on 2026-11-29, ids replaced.
+// The shape of Dataverse's answer to such a user: 403, PrivilegeDenied.
 const PRIVILEGE_DENIED = {
   error: {
     code: "0x80040220",
     message:
-      "Principal user (Id=55555555-5555-5555-5555-555555555555, type=8, roleCount=1, privilegeCount=0, accessMode=0, MetadataCache Privileges Count = 0), is missing prvReadEntity privilege. Consider adding the privilege to the user's Security Roles. SecLib::CheckPrivilege failed.",
+      "Principal user is missing prvReadEntity privilege. SecLib::CheckPrivilege failed.",
   },
 };
 
@@ -118,6 +118,7 @@ beforeEach(() => {
     audit,
   });
 });
+afterEach(() => app.close());
 
 async function call(
   token: string,
@@ -222,11 +223,17 @@ describe("the entity-set check on the server", () => {
 
 describe("list_record_documents on the server", () => {
   it("sends one metadata request per call, whether the table is known or not", async () => {
-    for (const token of ["dave-token", "dave-token", "alice-token"]) {
+    for (const [token, as] of [
+      ["dave-token", DAVE],
+      ["dave-token", DAVE],
+      ["alice-token", undefined],
+    ] as const) {
       requests = [];
       const result = await listDocuments(token);
       expect(result.text).toContain("has no SharePoint document folder");
-      expect(lookups()).toHaveLength(1);
+      expect(lookups()).toEqual([
+        { path: expect.any(String), ...(as && { as }) },
+      ]);
     }
     // Its lookup is the check: the next data call by that user sends none.
     requests = [];
