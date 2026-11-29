@@ -1,11 +1,7 @@
 import { z } from "zod";
 import type { DataverseClient } from "../../client.js";
 import { DataverseTimeoutError, isNotFound } from "../../errors.js";
-import {
-  confirmDelete,
-  type LocalizedName,
-  quoted,
-} from "../shared/confirm.js";
+import { confirmDelete, quoted } from "../shared/confirm.js";
 import { buildODataQuery, escapeODataString } from "../shared/odata.js";
 import { globalOptionSetNotFound } from "../shared/optionset.js";
 import type { ToolDeps, ToolRegistrar } from "../types.js";
@@ -1048,17 +1044,20 @@ export function registerSchemaTools(
         const entityEscaped = escapeODataString(entity_logical_name);
         const attrEscaped = escapeODataString(attribute_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes(LogicalName='${attrEscaped}')`;
-        const asking = await confirmDelete(ctx, legacyClientCapabilities, {
+        const question = await confirmDelete(ctx, legacyClientCapabilities, {
           target: `column ${entity_logical_name}.${attribute_logical_name}`,
           ask: async () => {
             // A column or table that does not exist is Dataverse's 404 here.
             const column = (await client.get(
               `${path}?$select=LogicalName,DisplayName`,
-            )) as { DisplayName?: LocalizedName };
-            return `Delete the column ${attribute_logical_name}${quoted(column.DisplayName)} from the table ${entity_logical_name}? This destroys the data stored in that column in every record; it can be recovered only from a full environment backup.`;
+            )) as {
+              DisplayName?: { UserLocalizedLabel?: { Label?: string } | null };
+            };
+            const label = column.DisplayName?.UserLocalizedLabel?.Label;
+            return `Delete the column ${attribute_logical_name}${quoted(label)} from the table ${entity_logical_name}? This destroys the data stored in that column in every record; it can be recovered only from a full environment backup.`;
           },
         });
-        if (asking) return asking;
+        if (question) return question;
         await client.delete(path);
         return {
           content: [
@@ -1224,7 +1223,7 @@ export function registerSchemaTools(
         const entityEscaped = escapeODataString(entity_logical_name);
         const keyEscaped = escapeODataString(key_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Keys(LogicalName='${keyEscaped}')`;
-        const asking = await confirmDelete(ctx, legacyClientCapabilities, {
+        const question = await confirmDelete(ctx, legacyClientCapabilities, {
           target: `alternate key ${entity_logical_name}.${key_logical_name}`,
           ask: async () => {
             // A key or table that does not exist is Dataverse's 404 here.
@@ -1237,7 +1236,7 @@ export function registerSchemaTools(
             return `Delete the alternate key ${key_logical_name}${columns} from the table ${entity_logical_name}? Its unique index is dropped and upserts by this key stop working; the columns and their data stay.`;
           },
         });
-        if (asking) return asking;
+        if (question) return question;
         await client.delete(path);
         return {
           content: [

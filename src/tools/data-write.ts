@@ -160,7 +160,7 @@ export function registerDataWriteTools(
         // On every round, not only the asking one: the accepted retry and a
         // client that is not asked delete by this check alone (ADR-0002 §4).
         await entitySets?.assertExists(entity_set);
-        const asking = await confirmDelete(ctx, legacyClientCapabilities, {
+        const question = await confirmDelete(ctx, legacyClientCapabilities, {
           target: `record ${id} from ${entity_set}`,
           ask: () =>
             describeRecord(entitySets ?? new EntitySetCatalog(client), {
@@ -169,7 +169,7 @@ export function registerDataWriteTools(
               id,
             }),
         });
-        if (asking) return asking;
+        if (question) return question;
         await client.delete(`/${entity_set}(${id})`);
         return {
           content: [

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { confirmDelete } from "../shared/confirm.js";
+import { confirmDelete, quoted } from "../shared/confirm.js";
 import { flattenOption, readOptionSet } from "../shared/optionset.js";
 import {
   LOCATION_SHAPE,
@@ -172,7 +172,7 @@ export function registerPicklistWriteTools(
         const where = params.option_set_name
           ? `the Global OptionSet ${params.option_set_name}`
           : `the column ${params.entity_logical_name}.${params.attribute_logical_name}`;
-        const asking = await confirmDelete(ctx, legacyClientCapabilities, {
+        const question = await confirmDelete(ctx, legacyClientCapabilities, {
           target: `option ${params.value} from ${where}`,
           ask: async () => {
             const optionSet = await readOptionSet(client, params);
@@ -182,11 +182,10 @@ export function registerPicklistWriteTools(
             if (!option) {
               throw new Error(`Option ${params.value} not found in ${where}.`);
             }
-            const label = option.label ? ` ("${option.label}")` : "";
-            return `Delete the option ${params.value}${label} from ${where}? Records that hold this value keep the number, which no longer has a label.`;
+            return `Delete the option ${params.value}${quoted(option.label)} from ${where}? Records that hold this value keep the number, which no longer has a label.`;
           },
         });
-        if (asking) return asking;
+        if (question) return question;
         const body: Record<string, unknown> = { Value: params.value };
         addLocationToBody(body, params);
         if (params.solution_unique_name) {

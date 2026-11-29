@@ -60,14 +60,8 @@ export function supportsFormElicitation(
   return modes.form !== undefined || modes.url === undefined;
 }
 
-/** A Dataverse Label as metadata returns it, for the user's language. */
-export interface LocalizedName {
-  UserLocalizedLabel?: { Label?: string } | null;
-}
-
 /** ` ("<label>")` for a question, or nothing when there is no label. */
-export function quoted(name: LocalizedName | undefined): string {
-  const label = name?.UserLocalizedLabel?.Label;
+export function quoted(label: string | null | undefined): string {
   return label ? ` ("${label}")` : "";
 }
 
@@ -86,7 +80,8 @@ export interface ConfirmDelete {
  * Asks the user to confirm a delete. Returns the input-required result the
  * handler returns as it is, or undefined when the delete goes ahead: on
  * accept, and in a client that cannot show a form, which deletes without
- * asking as before (#204, Decision 1). Decline and cancel throw a
+ * asking as before: there the permission check is the only guard. Decline
+ * and cancel throw a
  * NotConfirmedError.
  *
  * `ctx` is absent only when a test calls the handler directly.
@@ -104,7 +99,8 @@ export async function confirmDelete(
     if (answer.action === "accept") return undefined;
     throw new NotConfirmedError(answer.action, target);
   }
-  // Accept alone confirms: the form has no fields (#204, Decision 4).
+  // Accept alone confirms, so the form has no fields: the message says what
+  // goes, and Accept / Decline is the whole answer.
   return inputRequired({
     inputRequests: {
       [CONFIRM]: inputRequired.elicit({
