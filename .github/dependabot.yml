@@ -12,9 +12,9 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
-    # The typings follow the Node the code runs on (24): a newer major would
-    # let the type check pass on APIs Node 24 lacks. They move with Node, by
-    # hand (see the docker entry below).
+    # The typings follow the lowest Node major the package supports (24, by
+    # engines): a newer major would let the type check pass on APIs Node 24
+    # lacks. They move with that major, by hand (see the docker entry below).
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

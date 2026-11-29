@@ -27,9 +27,8 @@ concurrency:
 
 jobs:
   # Every check of package.json's check script, on each Node major the
-  # package supports (#197): engines in package.json is >=24, and Node 26 is
-  # LTS. A new major is one more entry in the list; the ci job below makes it
-  # required. Releases and the server image stay on one major (see the docker
+  # package supports by engines in package.json (#197). A new major is one
+  # more entry in the list; the ci job below makes it required. Releases and the server image stay on one major (see the docker
   # entry in .github/dependabot.yml). The pre-commit hook runs only the
   # script's lint and typecheck.
   check:
@@ -78,7 +77,7 @@ jobs:
       - id: install
         run: npm ci
 
-      # The linters below run even when a step above failed, and each other's
+      # The linters below run even when npm ci failed, and each other's
       # failure does not skip them: one red run shows every problem.
 
       # Unused or unresolved code and dependencies and duplicate exports in

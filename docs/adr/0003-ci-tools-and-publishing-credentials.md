@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-10
-- **Issue:** #121; amended by #157 (typos), #124 (Betterleaks), #167 (pre-push hook) and #156 (publish job)
+- **Issue:** #121; amended by #157 (typos), #124 (Betterleaks), #167 (pre-push hook), #156 (publish job) and #197 (lint job)
 - **Relates to:** [ADR-0001](0001-local-and-remote-variants.md) §13 (release lines)
 
 ## Context
