@@ -77,22 +77,26 @@ export function statusOptionFields(
   }
   return {
     state: option.State,
-    transitions: transitionsOf(option, enforceStateTransitions),
+    transitions: transitionsOf(
+      option.Value,
+      option.TransitionData,
+      enforceStateTransitions,
+    ),
   };
 }
 
 function transitionsOf(
-  option: Pick<RawOption, "Value" | "TransitionData">,
+  value: number,
+  data: string | null,
   enforceStateTransitions: boolean,
 ): number[] | null {
-  const data = option.TransitionData;
   let targets: number[] = [];
-  if (data !== null && data !== undefined && data !== "") {
+  if (data !== null && data !== "") {
     try {
       targets = parseTransitionData(data);
     } catch (err) {
       throw new Error(
-        `Status option ${option.Value}: ${err instanceof Error ? err.message : String(err)}`,
+        `Status option ${value}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }

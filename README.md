@@ -92,6 +92,16 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 
 The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` / `statuscode` can be read the same way as a custom choice column.
 
+`get_entity_metadata` reports the same identity per column as a compact `option_set` summary with an `option_count` instead of the values themselves — read the values for a single column with `get_picklist_options`:
+
+```jsonc
+{
+  "LogicalName": "fundai_source",
+  "AttributeType": "Picklist",
+  "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
+}
+```
+
 #### Status transitions
 
 A table can restrict which status reason a record may move to. For a Status column (`statuscode`), `get_picklist_options` returns that matrix: `enforce_state_transitions` (the table's `EnforceStateTransitions`) next to `options`, and on each option its `state` (the `statecode` value it belongs to) and `transitions` (the status reason values a record may move to from it):
@@ -111,16 +121,6 @@ A table can restrict which status reason a record may move to. For a Status colu
 `transitions: []` means no move from that status reason is allowed. When `enforce_state_transitions` is `false`, the matrix does not apply, whatever `transitions` holds: `null`, or a list the option still stores. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
 
 Other choice columns return no `state`, `transitions` or `enforce_state_transitions`.
-
-`get_entity_metadata` reports the same identity per column as a compact `option_set` summary with an `option_count` instead of the values themselves — read the values for a single column with `get_picklist_options`:
-
-```jsonc
-{
-  "LogicalName": "fundai_source",
-  "AttributeType": "Picklist",
-  "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
-}
-```
 
 ### Actions & functions
 | Tool | Description |
