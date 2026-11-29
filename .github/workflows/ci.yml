@@ -14,7 +14,7 @@ on:
   push:
     branches: [main, "maint/**"]
 
-# The job runs third-party actions: the token only reads.
+# The jobs run third-party actions: the token only reads.
 permissions:
   contents: read
 
@@ -26,9 +26,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  # Every check of package.json's check script, on each Node major the
+  # package supports (#197): engines in package.json is >=24, and Node 26 is
+  # LTS. A new major is one more entry in the list; the ci job below makes it
+  # required. Releases and the server image stay on one major (see the docker
+  # entry in .github/dependabot.yml). The pre-commit hook runs only the
+  # script's lint and typecheck.
+  check:
     # Deleting a maint branch is a push too: the run falls back to the default
     # branch's tip and would report on a commit the push did not touch.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # A failure on one major does not cancel the other: the run shows both.
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check
+        run: npm run check
+
+  # The linters do not depend on the Node version: standalone binaries, and
+  # Knip, which reads the sources without running them. One run, on Node 24.
+  lint:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -46,11 +77,6 @@ jobs:
 
       - id: install
         run: npm ci
-
-      # Every check of package.json's check script; the pre-commit hook runs
-      # only its lint and typecheck.
-      - name: Check
-        run: npm run check
 
       # The linters below run even when a step above failed, and each other's
       # failure does not skip them: one red run shows every problem.
@@ -138,3 +164,22 @@ jobs:
             "https://github.com/betterleaks/betterleaks/releases/download/v${VERSION}/betterleaks_${VERSION}_${PLATFORM}.tar.gz" \
             "$SHA256" betterleaks "$RUNNER_TEMP"
           bash scripts/scan-commits.sh "$RUNNER_TEMP/betterleaks" HEAD
+
+  # The one status check branch protection requires on main, so a new matrix
+  # entry is required without touching the protection. GitHub counts a
+  # skipped required check as passing: without always() this job would be
+  # skipped when a job it needs fails, and the merge would go through.
+  ci:
+    needs: [check, lint]
+    if: ${{ always() && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Every check passed
+        env:
+          CHECK: ${{ needs.check.result }}
+          LINT: ${{ needs.lint.result }}
+        run: |
+          echo "check: $CHECK, lint: $LINT"
+          test "$CHECK" = success && test "$LINT" = success

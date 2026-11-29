@@ -50,9 +50,9 @@ Betterleaks (#124) is installed the same way. Its release has a
 too, and a new digest is confirmed with `gh release verify-asset` the same
 way (`-R betterleaks/betterleaks`).
 
-Each of these steps runs inside the `ci` job, because `ci` is the required
-check on `main`: a separate job would not block a merge without changing
-branch protection.
+These steps run in the `lint` job of `ci.yml`. The `ci` job, the required
+check on `main`, needs it and fails unless it passed, so a finding blocks
+the merge without a change to branch protection (#197).
 
 Dependabot cannot update a version and digest written in a `run:` step.
 They are bumped by hand, together.
