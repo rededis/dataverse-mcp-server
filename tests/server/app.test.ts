@@ -397,6 +397,7 @@ describe("an authenticated client", () => {
       "get_attribute_metadata",
       "query_records",
       "get_record",
+      "aggregate_records",
     ]);
   });
 
@@ -471,6 +472,7 @@ describe("roles", () => {
       "get_attribute_metadata",
       "query_records",
       "get_record",
+      "aggregate_records",
       "create_record",
       "invoke_action",
     ]);
@@ -485,6 +487,7 @@ describe("roles", () => {
       "get_attribute_metadata",
       "query_records",
       "get_record",
+      "aggregate_records",
       "create_record",
       "update_record",
       "delete_record",

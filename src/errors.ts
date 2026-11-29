@@ -4,8 +4,8 @@
 // their caller ("Entity not found: …").
 //
 // Logging (ADR-0001 §12): `status`, `code`, `method`, `reason`,
-// `retryAfterMs` and the class name are safe to log. `message` and `url` are
-// not: messages carry raw Dataverse and Entra response text, and URLs carry
+// `retryAfterMs` and the class name are safe to log. `message`, `detail` and
+// `url` are not: messages carry raw Dataverse and Entra response text, and URLs carry
 // the call's `$filter` and other arguments, which the log never records.
 // DataverseBusyError is the exception: its message is written here and
 // carries neither.
@@ -31,6 +31,11 @@ export class DataverseError extends Error {
 export class DataverseApiError extends DataverseError {
   /** `error.code` from the JSON error body, e.g. `0x80060888`, when present. */
   readonly code?: string;
+  /**
+   * `error.message` from the JSON error body, for a tool that quotes it in
+   * its own message. Not safe to log, like `message`.
+   */
+  readonly detail?: string;
 
   readonly method: string;
   readonly url: string;
@@ -52,13 +57,15 @@ export class DataverseApiError extends DataverseError {
     this.method = request.method;
     this.url = request.url;
     this.code = options?.code ?? errorField(body, "code");
+    this.detail = errorField(body, "message");
   }
 }
 
 /**
  * A Dataverse error told in a tool's terms. It keeps the status, the code
  * and the request of the error it replaces, which the audit log records,
- * and has that error as its cause.
+ * and has that error as its cause; its own `detail` is empty, the cause's
+ * is Dataverse's.
  */
 export class ExplainedDataverseError extends DataverseApiError {
   constructor(original: DataverseApiError, message: string) {

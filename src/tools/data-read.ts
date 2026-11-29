@@ -2,6 +2,7 @@ import { z } from "zod";
 import { STDIO_PAGE_SIZE } from "../config.js";
 import { DataverseError } from "../errors.js";
 import type { Listing } from "../http.js";
+import { registerAggregateRecordsTool } from "./data-aggregate.js";
 import { encodeCursor, newChain, readCursor } from "./shared/cursor.js";
 import { buildODataQuery } from "./shared/odata.js";
 import { assertEntitySetName, assertRecordId } from "./shared/paths.js";
@@ -132,7 +133,7 @@ export function registerDataReadTools(
   server.registerTool(
     "query_records",
     {
-      description: `Read records from a table (entity set) with optional OData select, filter, orderby and expand, and either page_size or top; returns a JSON object {records, more, cursor}. Records come one page at a time, page_size rows or ${pageSize.default} when neither page_size nor top is given: while more is true, call query_records again with the same entity_set and only the returned cursor to get the next page; the last page has more false and no cursor. For stable pages, end orderby with a unique column such as the table's id. top caps the whole result and cannot be continued: when exactly top records come back more is "unknown", so do not count or sum over such a result. With one level of expand, an expanded collection is not paged and brings up to 5000 related rows per record; bound it with $top inside expand. With an expand nested in another, only $select and $filter are allowed inside expand, and without top every expanded collection is cut to the page size; its rest cannot be read through cursor. An unknown entity set, a bad OData expression, a bad cursor or a filter with too many conditions across relationships is an error; for a long list of ids use Microsoft.Dynamics.CRM.In(...) instead of an or chain. To read one record by its id, use get_record.`,
+      description: `Read records from a table (entity set) with optional OData select, filter, orderby and expand, and either page_size or top; returns a JSON object {records, more, cursor}. Records come one page at a time, page_size rows or ${pageSize.default} when neither page_size nor top is given: while more is true, call query_records again with the same entity_set and only the returned cursor to get the next page; the last page has more false and no cursor. For stable pages, end orderby with a unique column such as the table's id. top caps the whole result and cannot be continued: when exactly top records come back more is "unknown", so do not count or sum over such a result; to count, sum or group records, use aggregate_records, which Dataverse computes without reading them. With one level of expand, an expanded collection is not paged and brings up to 5000 related rows per record; bound it with $top inside expand. With an expand nested in another, only $select and $filter are allowed inside expand, and without top every expanded collection is cut to the page size; its rest cannot be read through cursor. An unknown entity set, a bad OData expression, a bad cursor or a filter with too many conditions across relationships is an error; for a long list of ids use Microsoft.Dynamics.CRM.In(...) instead of an or chain. To read one record by its id, use get_record.`,
       inputSchema: queryRecordsInput(pageSize.max),
     },
     async ({
@@ -251,4 +252,6 @@ export function registerDataReadTools(
       };
     },
   );
+
+  registerAggregateRecordsTool(server, deps);
 }

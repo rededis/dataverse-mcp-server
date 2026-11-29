@@ -166,13 +166,15 @@ export class EntitySetCatalog {
   /**
    * The metadata of the table whose entity set is `name`, as findEntitySet
    * gives it, looked up whether the name is known or not; a found name is
-   * remembered in `known`.
+   * remembered in `known`. `expand`, an `$expand` value already encoded for
+   * the query string, comes in the same request.
    */
   async lookUp<T extends { EntitySetName?: string }>(
     name: string,
     select: string,
+    expand?: string,
   ): Promise<T | undefined> {
-    const found = await findEntitySet<T>(this.client, name, select);
+    const found = await findEntitySet<T>(this.client, name, select, expand);
     if (found) this.known.add(name);
     return found;
   }
@@ -186,10 +188,11 @@ async function findEntitySet<T extends { EntitySetName?: string }>(
   client: DataverseClient,
   name: string,
   select: string,
+  expand?: string,
 ): Promise<T | undefined> {
   const filter = `EntitySetName eq '${escapeODataString(name)}'`;
   const result = (await client.get(
-    `/EntityDefinitions?$select=${select}&$filter=${encodeURIComponent(filter)}`,
+    `/EntityDefinitions?$select=${select}&$filter=${encodeURIComponent(filter)}${expand === undefined ? "" : `&$expand=${expand}`}`,
   )) as { value?: T[] };
   // The metadata filter is case-sensitive, as is the Web API; compare
   // exactly all the same.
