@@ -92,10 +92,12 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
   const knownToUser = new Map<string, Set<string>>();
   const knownTo = (objectId: string | undefined): Set<string> => {
     if (objectId === undefined) return knownToApplication;
-    let known = knownToUser.get(objectId);
+    // The config takes the GUID in either case; the user is the same.
+    const user = objectId.toLowerCase();
+    let known = knownToUser.get(user);
     if (!known) {
       known = new Set();
-      knownToUser.set(objectId, known);
+      knownToUser.set(user, known);
     }
     return known;
   };

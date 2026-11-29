@@ -18,7 +18,7 @@ import { serverConfig, sha256 } from "./helpers.js";
 const BASE = "http://127.0.0.1:8080";
 const GUID = "11111111-1111-1111-1111-111111111111";
 const DAVE = "22222222-2222-2222-2222-222222222222";
-const ERIN = "33333333-3333-3333-3333-333333333333";
+const ERIN = "eeeeeeee-3333-3333-3333-333333333333";
 // A user whose roles lack prvReadEntity: Dataverse refuses them the metadata.
 const NORA = "44444444-4444-4444-4444-444444444444";
 
@@ -104,6 +104,8 @@ beforeEach(() => {
           // Another token for the same Dataverse user.
           { name: "dan", sha256: sha256("dan-token"), actAs: DAVE },
           { name: "erin", sha256: sha256("erin-token"), actAs: ERIN },
+          // The same user, written in upper case.
+          { name: "ed", sha256: sha256("ed-token"), actAs: ERIN.toUpperCase() },
           { name: "nora", sha256: sha256("nora-token"), actAs: NORA },
         ].map((t) => ({ ...t, role: "agent" })),
         { agent: ROLE },
@@ -181,6 +183,8 @@ describe("the entity-set check on the server", () => {
   it("remembers a found table per Dataverse user, not per token", async () => {
     await query("dave-token");
     await query("erin-token");
+    // The same user, its object id in upper case.
+    await query("ed-token");
     await query("dave-token");
     // Another token for the same user.
     await query("dan-token");
@@ -190,7 +194,7 @@ describe("the entity-set check on the server", () => {
     expect(lookups().map((r) => r.as)).toEqual([DAVE, ERIN, undefined]);
     // Every call reached the records all the same.
     expect(requests.filter((r) => r.path.startsWith("/accounts"))).toHaveLength(
-      6,
+      7,
     );
   });
 
