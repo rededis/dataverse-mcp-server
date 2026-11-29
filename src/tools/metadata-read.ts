@@ -20,6 +20,7 @@ import {
   OPTION_SET_EXPAND,
   OPTION_SET_IDENTITY_SELECT,
   type OptionSetSummary,
+  type RawOption,
   type RawOptionSet,
   STATUS_ATTRIBUTE_CAST,
   summarizeOptionSet,
@@ -396,17 +397,20 @@ export function registerMetadataReadTools(
           );
         }
       }
-      // A const, so the closure below sees it narrowed.
       const enforce = enforceStateTransitions;
+      const statusFields =
+        enforce === undefined
+          ? () => ({})
+          : (opt: RawOption) => ({
+              state: opt.State ?? null,
+              transitions: statusTransitions(opt, enforce),
+            });
       const payload = {
         option_set: flattenOptionSet(optionSet),
         ...(enforce !== undefined && { enforce_state_transitions: enforce }),
         options: (optionSet.Options ?? []).map((opt) => ({
           ...flattenOption(opt),
-          ...(enforce !== undefined && {
-            state: opt.State ?? null,
-            transitions: statusTransitions(opt, enforce),
-          }),
+          ...statusFields(opt),
         })),
       };
       return {
