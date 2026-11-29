@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-29
+
 ### Added
 
 - `aggregate_records` counts, sums, averages and takes the minimum or maximum of a table's records, grouped by columns and by parts of a date (`year`, `quarter`, `month`, `week`, `day`), computed by Dataverse through FetchXML that the server builds from the call's `entity_set`, `filter` (`eq`, `ne`, `in`, `lt`, `le`, `gt`, `ge`, `null`, `not-null`, combined with "and"), `group_by`, `aggregates` and `order`; the agent writes no FetchXML. It returns `{"rows": [...]}`, one row per group with every requested name, `null` where there is no value, and `<as>_label` for a group by a lookup, choice or yes/no column. A date grouping that would put the same month, quarter, week or day of different periods into one group is refused before any request. Dates are grouped in the time zone of the user the call runs as; weeks are counted from 1 January, so the week around the new year is split in two, and with a fiscal year that does not start on a calendar quarter one year and quarter group can hold the ends of two fiscal quarters. A query over more than 50,000 rows, one with more groups than one page holds (5000, 500 on an elastic table; only one page is read), and `countcolumn` over a Money column come back as errors that say what to do instead (#212).
@@ -325,7 +327,8 @@ All picklist tools accept either `entity_logical_name` + `attribute_logical_name
 - Dataverse Web API v9.2 with OAuth 2.0 client-credentials authentication
 - Supports `@odata.nextLink` pagination for large solutions
 
-[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.3...v0.11.0
 [0.10.3]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.0...v0.10.1
