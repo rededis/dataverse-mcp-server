@@ -12,6 +12,7 @@ import { createMockServer, fetchXmlOf } from "./helpers.js";
 // aggregate_records (#212). Tables, columns and values are invented.
 
 const FORMATTED = "OData.Community.Display.V1.FormattedValue";
+const MORE_RECORDS = "Microsoft.Dynamics.CRM.morerecords";
 
 interface Attribute {
   LogicalName: string;
@@ -24,7 +25,12 @@ interface Attribute {
  * query answers `rows` or throws `error`.
  */
 function fakeClient(
-  opts: { rows?: unknown[]; error?: unknown; attributes?: Attribute[] } = {},
+  opts: {
+    rows?: unknown[];
+    error?: unknown;
+    attributes?: Attribute[];
+    moreRecords?: boolean;
+  } = {},
 ) {
   return {
     get: vi.fn(async (path: string) => {
@@ -45,7 +51,10 @@ function fakeClient(
     }),
     request: vi.fn(async (_path: string, _options?: unknown) => {
       if (opts.error) throw opts.error;
-      return { value: opts.rows ?? [] };
+      return {
+        value: opts.rows ?? [],
+        ...(opts.moreRecords && { [`@${MORE_RECORDS}`]: true }),
+      };
     }),
   };
 }
@@ -384,34 +393,38 @@ describe("aggregate_records", () => {
     const CHOICE = { LogicalName: "statuscode", AttributeType: "Status" };
     const NUMBER = { LogicalName: "lines", AttributeType: "Integer" };
 
-    // Recorded: a FetchXML aggregate result is paged at 5000 rows, with
-    // morerecords and a paging cookie; only one page is read.
-    it("are refused at a full page, which may have groups after it", async () => {
+    // Recorded: an aggregate result is paged, 5000 groups a page (500 on an
+    // elastic table), and morerecords, when asked for, says a page follows.
+    it.each([5000, 500])(
+      "are refused when another page follows, here after %i groups",
+      async (size) => {
+        const client = fakeClient({
+          rows: Array.from({ length: size }, (_, i) => ({ g: i, n: 1 })),
+          moreRecords: true,
+        });
+        await expect(
+          tool()
+            .register(client)
+            .handler({
+              entity_set: "invoices",
+              group_by: [{ column: "lines", as: "g" }],
+              aggregates: [COUNT],
+            }),
+        ).rejects.toThrow(
+          `The query has more groups than one page holds (${size}), and only one page is read`,
+        );
+      },
+    );
+
+    it("come back whole when no page follows, a full one included", async () => {
       const client = fakeClient({
         rows: Array.from({ length: 5000 }, (_, i) => ({ g: i, n: 1 })),
-      });
-      await expect(
-        tool()
-          .register(client)
-          .handler({
-            entity_set: "invoices",
-            group_by: [{ column: "lines", as: "g" }],
-            aggregates: [COUNT],
-          }),
-      ).rejects.toThrow(
-        /5000 groups or more, and only one page of 5000 is read.*Narrow the filter, or group by fewer or coarser columns/,
-      );
-    });
-
-    it("come back up to 4999 groups", async () => {
-      const client = fakeClient({
-        rows: Array.from({ length: 4999 }, (_, i) => ({ g: i, n: 1 })),
       });
       const result = await run(client, {
         group_by: [{ column: "lines", as: "g" }],
         aggregates: [COUNT],
       });
-      expect(result.rows).toHaveLength(4999);
+      expect(result.rows).toHaveLength(5000);
     });
 
     it("hold every alias, null where Dataverse left one out", async () => {
@@ -488,7 +501,7 @@ describe("aggregate_records", () => {
       );
       expect(client.request.mock.calls[0]![1]).toEqual({
         headers: {
-          Prefer: `odata.include-annotations="${FORMATTED}"`,
+          Prefer: `odata.include-annotations="${FORMATTED},${MORE_RECORDS}"`,
         },
       });
     });
@@ -499,7 +512,9 @@ describe("aggregate_records", () => {
         group_by: [{ column: "lines" }],
         aggregates: [COUNT],
       });
-      expect(client.request.mock.calls[0]![1]).toEqual({});
+      expect(client.request.mock.calls[0]![1]).toEqual({
+        headers: { Prefer: `odata.include-annotations="${MORE_RECORDS}"` },
+      });
     });
   });
 

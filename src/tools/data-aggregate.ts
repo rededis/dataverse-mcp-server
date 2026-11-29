@@ -29,11 +29,6 @@ import type { ToolDeps, ToolRegistrar } from "./types.js";
 const AGGREGATE_LIMIT = "0x8004e023";
 // The type error Dataverse gives for countcolumn over a Money column.
 const MONEY_TYPE_MISMATCH = "0x80060888";
-/**
- * The rows of one page of a FetchXML result. Aggregate results are paged
- * too (morerecords, a paging cookie); a full page may have more after it.
- */
-const FETCH_PAGE_SIZE = 5000;
 
 /** The groupings a date grouping needs on the same column to be a period. */
 const PERIOD_NEEDS: Record<DateGrouping, DateGrouping[]> = {
@@ -312,7 +307,7 @@ export function registerAggregateRecordsTool(
     "aggregate_records",
     {
       description:
-        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup, a choice or a yes/no column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year, day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. Weeks are counted from 1 January, so the week around the new year is split into two groups, the last week of one year and week 1 of the next; for whole weeks, filter by dates. year is the calendar year: with a fiscal year that does not start on a calendar quarter, one year and quarter group can hold the ends of two fiscal quarters, so group by year and month instead. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. At most 4999 groups come back: a query with more is an error, to be narrowed by the filter or by coarser groups. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
+        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup, a choice or a yes/no column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year, day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. Weeks are counted from 1 January, so the week around the new year is split into two groups, the last week of one year and week 1 of the next; for whole weeks, filter by dates. year is the calendar year: with a fiscal year that does not start on a calendar quarter, one year and quarter group can hold the ends of two fiscal quarters, so group by year and month instead. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. One page of groups comes back, 5000 (500 on an elastic table): a query with more groups is an error, to be narrowed by the filter or by coarser groups. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
       inputSchema: AGGREGATE_RECORDS_INPUT,
     },
     async (args) => {
@@ -374,8 +369,9 @@ export function registerAggregateRecordsTool(
       }));
 
       let rows: Record<string, unknown>[];
+      let moreRecords: boolean | undefined;
       try {
-        ({ rows } = await runFetchXml<Record<string, unknown>>(
+        ({ rows, moreRecords } = await runFetchXml<Record<string, unknown>>(
           client,
           entity_set,
           {
@@ -388,6 +384,9 @@ export function registerAggregateRecordsTool(
               descending: o.descending === true,
             })),
             formattedValues: groupNames.some((g) => g.labeled),
+            // Aggregate results are paged too: 5000 groups, 500 on an
+            // elastic table.
+            moreRecords: true,
           },
         ));
       } catch (err) {
@@ -395,9 +394,9 @@ export function registerAggregateRecordsTool(
       }
 
       // The groups past one page would be lost without a word.
-      if (rows.length >= FETCH_PAGE_SIZE) {
+      if (moreRecords) {
         throw new Error(
-          `The query has ${FETCH_PAGE_SIZE} groups or more, and only one page of ${FETCH_PAGE_SIZE} is read: some groups would be missing. Narrow the filter, or group by fewer or coarser columns (year and month instead of day).`,
+          `The query has more groups than one page holds (${rows.length}), and only one page is read: some groups would be missing. Narrow the filter, or group by fewer or coarser columns (year and month instead of day).`,
         );
       }
 

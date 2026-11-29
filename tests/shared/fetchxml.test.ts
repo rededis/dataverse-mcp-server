@@ -259,6 +259,53 @@ describe("the conditions of a query", () => {
   );
 });
 
+describe("runFetchXml with moreRecords", () => {
+  it("asks for morerecords and reads it, false when Dataverse leaves it out", async () => {
+    const more = {
+      request: vi.fn(async () => ({
+        "@Microsoft.Dynamics.CRM.morerecords": true,
+        value: [],
+      })),
+    };
+    const none = { request: vi.fn(async () => ({ value: [] })) };
+    const query = {
+      entity: "account",
+      attributes: ["name"],
+      moreRecords: true,
+    };
+    expect(
+      await runFetchXml(more as unknown as DataverseClient, "accounts", query),
+    ).toEqual({ rows: [], moreRecords: true });
+    expect(
+      await runFetchXml(none as unknown as DataverseClient, "accounts", query),
+    ).toEqual({ rows: [], moreRecords: false });
+    expect(more.request.mock.calls[0]).toEqual([
+      expect.any(String),
+      {
+        headers: {
+          Prefer:
+            'odata.include-annotations="Microsoft.Dynamics.CRM.morerecords"',
+        },
+      },
+    ]);
+  });
+
+  it("leaves it out when not asked", async () => {
+    const c = {
+      request: vi.fn(async () => ({
+        "@Microsoft.Dynamics.CRM.morerecords": true,
+        value: [],
+      })),
+    };
+    expect(
+      await runFetchXml(c as unknown as DataverseClient, "accounts", {
+        entity: "account",
+        attributes: ["name"],
+      }),
+    ).toEqual({ rows: [] });
+  });
+});
+
 describe("runFetchXml with formatted values", () => {
   it("asks for formatted values when the query wants them", async () => {
     const c = { request: vi.fn(async () => ({ value: [] })) };

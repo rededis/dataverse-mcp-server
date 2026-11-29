@@ -113,6 +113,8 @@ export interface FetchQuery {
   totalCount?: boolean;
   /** Ask for each value's formatted value: a lookup's name, a choice's label. */
   formattedValues?: boolean;
+  /** Ask whether another page follows the one read (`morerecords`). */
+  moreRecords?: boolean;
 }
 
 export interface FetchResult<T> {
@@ -121,6 +123,8 @@ export interface FetchResult<T> {
   totalCount?: number;
   /** With `totalCount`: more rows match than were counted. */
   totalCountExceeded?: boolean;
+  /** With `moreRecords`: another page follows the one read. */
+  moreRecords?: boolean;
 }
 
 // Dataverse sends the count only when the request asks for these
@@ -128,6 +132,12 @@ export interface FetchResult<T> {
 const TOTAL_COUNT = "Microsoft.Dynamics.CRM.totalrecordcount";
 const TOTAL_COUNT_EXCEEDED =
   "Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded";
+/**
+ * Sent only when asked for. Without `count`, Dataverse set it on a page cut
+ * short (5000 rows, or the Prefer page size) and left it out on a page that
+ * held the whole result (#212).
+ */
+const MORE_RECORDS = "Microsoft.Dynamics.CRM.morerecords";
 /** The annotation `<field>@…` that holds a value as Dataverse shows it. */
 export const FORMATTED_VALUE = "OData.Community.Display.V1.FormattedValue";
 
@@ -136,6 +146,7 @@ function preferOf(query: FetchQuery): string | undefined {
   const annotations = [
     ...(query.totalCount ? [TOTAL_COUNT, TOTAL_COUNT_EXCEEDED] : []),
     ...(query.formattedValues ? [FORMATTED_VALUE] : []),
+    ...(query.moreRecords ? [MORE_RECORDS] : []),
   ];
   return annotations.length === 0
     ? undefined
@@ -233,8 +244,9 @@ function toFetchXml(query: FetchQuery): string {
 
 /**
  * Sends the query as `GET /<entitySet>?fetchXml=…` and reads the one page
- * that comes back. There is no paging: `morerecords` is true on any full
- * page, the last one included, so it cannot say whether another exists.
+ * that comes back. There is no paging. With `count` set, `morerecords` is
+ * true on any full page, the last one included, so it cannot say whether
+ * another exists; without it, `moreRecords` asks Dataverse just that.
  */
 export async function runFetchXml<T>(
   client: DataverseClient,
@@ -250,9 +262,11 @@ export async function runFetchXml<T>(
   )) as Record<string, unknown> & { value?: T[] };
   const total = page[`@${TOTAL_COUNT}`];
   const exceeded = page[`@${TOTAL_COUNT_EXCEEDED}`];
+  const more = page[`@${MORE_RECORDS}`];
   return {
     rows: page.value ?? [],
     ...(typeof total === "number" && total >= 0 && { totalCount: total }),
     ...(exceeded === true && { totalCountExceeded: true }),
+    ...(query.moreRecords && { moreRecords: more === true }),
   };
 }
