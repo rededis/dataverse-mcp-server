@@ -860,6 +860,8 @@ describe("get_picklist_options", () => {
                               LanguageCode: 1033,
                             },
                           },
+                          State: 0,
+                          TransitionData: null,
                         },
                       ],
                     },
@@ -878,7 +880,7 @@ describe("get_picklist_options", () => {
 
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.options).toEqual([
-      { value: 1, label: "In Progress", state: null, transitions: null },
+      { value: 1, label: "In Progress", state: 0, transitions: null },
     ]);
     expect(parsed.option_set.name).toBe("opportunity_statuscode");
   });
@@ -1241,6 +1243,22 @@ describe("get_picklist_options on a Status column", () => {
       stderr.mockRestore();
     },
   );
+
+  // An explicit null follows the rule above; a property that did not arrive at
+  // all would otherwise read as "no move from here" on an enforced table.
+  it("fails when a Status option has no TransitionData property at all", async () => {
+    const { TransitionData: _, ...option } = statusOption(1, 0, null);
+    await expect(read(statusClient([option]))).rejects.toThrow(
+      /Status option 1: TransitionData missing/,
+    );
+  });
+
+  it("fails when a Status option has no numeric State", async () => {
+    const { State: _, ...option } = statusOption(1, 0, null);
+    await expect(read(statusClient([option]))).rejects.toThrow(
+      /Status option 1: State missing/,
+    );
+  });
 
   it("fails when the EnforceStateTransitions request fails", async () => {
     const failure = new Error("Dataverse API error (503): service unavailable");

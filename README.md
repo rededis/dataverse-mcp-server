@@ -108,7 +108,7 @@ A table can restrict which status reason a record may move to. For a Status colu
 }
 ```
 
-`transitions: []` means no move from that status reason is allowed. `transitions: null` means `enforce_state_transitions` is `false`, and the matrix does not apply. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
+`transitions: []` means no move from that status reason is allowed. When `enforce_state_transitions` is `false`, the matrix does not apply, whatever `transitions` holds: `null`, or a list the option still stores. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
 
 Other choice columns return no `state`, `transitions` or `enforce_state_transitions`.
 

@@ -54,10 +54,34 @@ function parseTransitionData(xml: string): number[] {
   );
 }
 
-// [] is "no move from this status reason", null is "the matrix does not apply"
-// (enforcement off). Targets listed in TransitionData are returned whatever
-// enforcement is.
-export function statusTransitions(
+// state and transitions of one Status Reason option. [] is "no move from this
+// status reason", null is "the matrix does not apply" (enforcement off).
+// Targets listed in TransitionData are returned whatever enforcement is.
+//
+// A property that did not arrive at all fails, unlike an explicit null: read as
+// null, a missing TransitionData would report "no move from here" for every
+// option of an enforced table.
+export function statusOptionFields(
+  option: Pick<RawOption, "Value" | "State" | "TransitionData">,
+  enforceStateTransitions: boolean,
+): { state: number; transitions: number[] | null } {
+  if (typeof option.State !== "number") {
+    throw new Error(
+      `Status option ${option.Value}: State missing — cannot tell which statecode it belongs to`,
+    );
+  }
+  if (option.TransitionData === undefined) {
+    throw new Error(
+      `Status option ${option.Value}: TransitionData missing — cannot tell its transitions`,
+    );
+  }
+  return {
+    state: option.State,
+    transitions: transitionsOf(option, enforceStateTransitions),
+  };
+}
+
+function transitionsOf(
   option: Pick<RawOption, "Value" | "TransitionData">,
   enforceStateTransitions: boolean,
 ): number[] | null {

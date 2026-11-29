@@ -32,7 +32,7 @@ import {
 } from "./shared/picklist-location.js";
 import {
   fetchEnforceStateTransitions,
-  statusTransitions,
+  statusOptionFields,
 } from "./shared/status-transitions.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
@@ -329,7 +329,7 @@ export function registerMetadataReadTools(
     "get_picklist_options",
     {
       description:
-        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_metadata shows which columns of a table are choices. A Status column (statuscode) also returns the table's status transition matrix: enforce_state_transitions next to options, and on each option state (the statecode value it belongs to) and transitions (the status reason values a record may move to from it). transitions [] means no move from that status reason is allowed; null means enforce_state_transitions is false and the matrix does not apply. To get one record's allowed transitions, read its statuscode with get_record, then take that option's transitions.",
+        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_metadata shows which columns of a table are choices. A Status column (statuscode) also returns the table's status transition matrix: enforce_state_transitions next to options, and on each option state (the statecode value it belongs to) and transitions (the status reason values a record may move to from it). transitions [] means no move from that status reason is allowed. When enforce_state_transitions is false the matrix does not apply, whatever transitions holds: null, or a list the option still stores. To get one record's allowed transitions, read its statuscode with get_record, then take that option's transitions.",
       inputSchema: LOCATION_INPUT,
     },
     async (params) => {
@@ -401,10 +401,7 @@ export function registerMetadataReadTools(
       const statusFields =
         enforce === undefined
           ? () => ({})
-          : (opt: RawOption) => ({
-              state: opt.State ?? null,
-              transitions: statusTransitions(opt, enforce),
-            });
+          : (opt: RawOption) => statusOptionFields(opt, enforce);
       const payload = {
         option_set: flattenOptionSet(optionSet),
         ...(enforce !== undefined && { enforce_state_transitions: enforce }),
