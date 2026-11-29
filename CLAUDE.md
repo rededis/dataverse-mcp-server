@@ -25,6 +25,10 @@ A tool's description and its fields' `.describe()` texts are the contract the ag
 
 Name a tool that reads the definition of a table or a column with `metadata`, not `schema`: `get_entity_metadata`, `get_attribute_metadata`. `list_entities`, `list_entity_keys` and `get_picklist_options` keep their names, and "Schema" stays the name of the schema-changing tools' README section and module.
 
+## Changelogs
+
+Two changelogs, two version lines (ADR-0001 §13): `CHANGELOG.md` for the npm package (stdio), `CHANGELOG-server.md` for the HTTP server image. A change only the server has (`src/server/`, roles and `actAs`, the audit log, what only server tool groups register) goes in `CHANGELOG-server.md`. A change both variants see (a tool's behaviour or description) goes in both, each in its variant's terms.
+
 ## Agent skills
 
 ### Issue tracker
