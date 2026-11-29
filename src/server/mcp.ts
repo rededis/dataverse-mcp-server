@@ -105,17 +105,18 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     const caller = callerOf(ctx.authInfo);
     const facts = requestFactsOf(ctx.authInfo);
     const metrics = new CallMetrics();
-    const actingAs = caller.actAs && {
-      name: caller.name,
-      objectId: caller.actAs,
-    };
-    const observed = client.observed(metrics.data);
+    const actingAs = caller.actAs
+      ? { name: caller.name, objectId: caller.actAs }
+      : undefined;
+    // A client as the user the call goes as: with actAs, that user.
+    const asCaller = (view: DataverseClient) =>
+      actingAs ? view.onBehalfOf(actingAs) : view;
     // The call's own lookups, counted as requests but not as records. As the
     // application user, for the document check that only refuses
     // (LocateDeps).
     const lookups = client.observed(metrics.lookups);
     const toolDeps: ToolDeps = {
-      client: actingAs ? observed.onBehalfOf(actingAs) : observed,
+      client: asCaller(client.observed(metrics.data)),
       entityPrefix,
       solutionName,
       pageSize,
@@ -125,8 +126,8 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
       // with actAs, every request goes as that user, and one who may not
       // read the table's metadata is refused here already.
       entitySets: new EntitySetCatalog(
-        actingAs ? lookups.onBehalfOf(actingAs) : lookups,
-        knownTo(caller.actAs),
+        asCaller(lookups),
+        knownTo(actingAs?.objectId),
       ),
       ...(documents && {
         documents: {

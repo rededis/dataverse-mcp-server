@@ -227,6 +227,7 @@ describe("list_record_documents on the server", () => {
       ["dave-token", DAVE],
       ["dave-token", DAVE],
       ["alice-token", undefined],
+      ["alice-token", undefined],
     ] as const) {
       requests = [];
       const result = await listDocuments(token);

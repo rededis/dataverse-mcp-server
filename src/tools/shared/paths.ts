@@ -158,7 +158,9 @@ export class EntitySetCatalog {
 
   async assertExists(name: string): Promise<void> {
     if (this.known.has(name)) return;
-    if (!(await this.find(name, "EntitySetName"))) throw unknownEntitySet(name);
+    if (!(await this.lookUp(name, "EntitySetName"))) {
+      throw unknownEntitySet(name);
+    }
   }
 
   /**
@@ -166,7 +168,7 @@ export class EntitySetCatalog {
    * gives it, looked up whether the name is known or not; a found name is
    * remembered, as assertExists would.
    */
-  async find<T extends { EntitySetName?: string }>(
+  async lookUp<T extends { EntitySetName?: string }>(
     name: string,
     select: string,
   ): Promise<T | undefined> {
@@ -180,7 +182,7 @@ export class EntitySetCatalog {
  * The metadata of the table whose entity set is `name`, with the `select`
  * columns, or undefined when there is none.
  */
-export async function findEntitySet<T extends { EntitySetName?: string }>(
+async function findEntitySet<T extends { EntitySetName?: string }>(
   client: DataverseClient,
   name: string,
   select: string,

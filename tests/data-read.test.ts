@@ -108,11 +108,11 @@ describe("EntitySetCatalog", () => {
     const client = metadataClient(["accounts"]);
     const catalog = new EntitySetCatalog(client as unknown as DataverseClient);
 
-    expect(await catalog.find("accounts", "EntitySetName")).toEqual({
+    expect(await catalog.lookUp("accounts", "EntitySetName")).toEqual({
       EntitySetName: "accounts",
     });
-    expect(await catalog.find("accounts", "EntitySetName")).toBeDefined();
-    expect(await catalog.find("WhoAmI", "EntitySetName")).toBeUndefined();
+    expect(await catalog.lookUp("accounts", "EntitySetName")).toBeDefined();
+    expect(await catalog.lookUp("WhoAmI", "EntitySetName")).toBeUndefined();
     expect(client.get).toHaveBeenCalledTimes(3);
 
     await catalog.assertExists("accounts");
