@@ -101,7 +101,7 @@ stdio package keeps `"*"`: it grants every table anyway.
 ### 4. On the server, an entity set must exist
 
 The server checks the `entity_set` of each data tool (`query_records`,
-`get_record`, `create_record`, `update_record`, `delete_record`,
+`get_record`, `aggregate_records`, `create_record`, `update_record`, `delete_record`,
 `list_record_documents`, and `download_record_document`, which read the
 record first) against the
 metadata (`EntityDefinitions?$filter=EntitySetName eq '…'`, looked up as the
@@ -136,7 +136,9 @@ is on. On the server that one request, made through the catalog, is also the
 existence check, and records a found name in the user's set: one metadata
 request per call, whether the name is cached or not. On stdio it is made with
 the call's client. `download_record_document` keeps the check followed by a
-request of its own.
+request of its own. `aggregate_records` does the same as `list_record_documents`
+(#212): its one request reads the logical name, the primary id column and the
+types of the columns it groups by, and is the existence check on the server.
 
 ### 5. A write does only what its tool says
 

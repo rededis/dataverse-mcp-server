@@ -134,6 +134,7 @@ describe("download_record_document on the server", () => {
     expect(tools).toEqual([
       "query_records",
       "get_record",
+      "aggregate_records",
       "download_record_document",
     ]);
 

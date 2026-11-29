@@ -289,6 +289,16 @@ describe("resultFields", () => {
       ),
     ).toEqual({});
   });
+
+  it("aggregate_records: the groups returned", () => {
+    expect(
+      resultFields(
+        "aggregate_records",
+        text({ rows: [{ n: 3 }, { n: 1 }, { n: 0 }] }),
+        new CallMetrics(),
+      ),
+    ).toEqual({ records: 3 });
+  });
 });
 
 describe("JsonLinesAuditLogger", () => {

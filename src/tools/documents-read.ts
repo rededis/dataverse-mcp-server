@@ -245,7 +245,7 @@ export function registerDocumentsReadTools(
           // A condition on regardingobjectid alone is refused (0x8006073b);
           // the join to the record's table is what Dataverse accepts.
           links: [recordLink(table, id)],
-          order: { attribute: "modified", descending: true },
+          order: [{ attribute: "modified", descending: true }],
           count: MAX_FILES,
           totalCount: true,
         });
