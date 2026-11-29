@@ -1231,6 +1231,16 @@ describe("get_picklist_options on a Status column", () => {
       '<allowedtransitions><allowedtransition sourcestatusid="1"/></allowedtransitions>',
       /without a numeric tostatusid/,
     ],
+    [
+      "a child element of another name",
+      '<allowedtransitions><transition tostatusid="2"/></allowedtransitions>',
+      /element 'transition' under allowedtransitions/,
+    ],
+    [
+      "an allowedtransition nested below another element",
+      '<allowedtransitions><x><allowedtransition tostatusid="2"/></x></allowedtransitions>',
+      /element 'x' under allowedtransitions/,
+    ],
   ])(
     "fails on %s in TransitionData instead of returning []",
     async (_, data, error) => {

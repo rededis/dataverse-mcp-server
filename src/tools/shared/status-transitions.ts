@@ -40,18 +40,26 @@ function parseTransitionData(xml: string): number[] {
       `TransitionData has root element '${root?.localName ?? ""}', expected 'allowedtransitions'`,
     );
   }
-  return Array.from(
-    root.getElementsByTagNameNS("*", "allowedtransition"),
-    (element) => {
-      const target = element.getAttribute("tostatusid");
-      if (target === null || !/^\d+$/.test(target)) {
-        throw new Error(
-          `TransitionData has an allowedtransition without a numeric tostatusid: '${target ?? ""}'`,
-        );
-      }
-      return Number(target);
-    },
-  );
+  // Only the root's own children, and every one of them: an element of another
+  // name skipped here would turn a renamed format into [] ("no move").
+  const targets: number[] = [];
+  for (const node of Array.from(root.childNodes)) {
+    if (node.nodeType !== node.ELEMENT_NODE) continue;
+    const element = node as typeof root;
+    if (element.localName !== "allowedtransition") {
+      throw new Error(
+        `TransitionData has an element '${element.localName}' under allowedtransitions, expected only 'allowedtransition'`,
+      );
+    }
+    const target = element.getAttribute("tostatusid");
+    if (target === null || !/^\d+$/.test(target)) {
+      throw new Error(
+        `TransitionData has an allowedtransition without a numeric tostatusid: '${target ?? ""}'`,
+      );
+    }
+    targets.push(Number(target));
+  }
+  return targets;
 }
 
 // state and transitions of one Status Reason option. [] is "no move from this
