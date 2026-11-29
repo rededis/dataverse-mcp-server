@@ -13,6 +13,7 @@ import {
   type FetchAttribute,
   type FetchCondition,
   FORMATTED_VALUE,
+  OPERATOR_ARITY,
   runFetchXml,
 } from "./shared/fetchxml.js";
 import { escapeODataString } from "./shared/odata.js";
@@ -50,6 +51,7 @@ const LABELED_TYPES = new Set([
 ]);
 
 const SCALAR = z.union([z.string(), z.number(), z.boolean()]);
+type Scalar = z.infer<typeof SCALAR>;
 
 const AGGREGATE_RECORDS_INPUT = z
   .object({
@@ -185,28 +187,21 @@ const AGGREGATE_RECORDS_INPUT = z
       }
     });
     (args.filter ?? []).forEach((f, i) => {
-      const path = ["filter", i, "value"];
-      if (f.op === "null" || f.op === "not-null") {
-        if (f.value !== undefined) {
-          ctx.addIssue({
-            code: "custom",
-            path,
-            message: `${f.op} takes no value.`,
-          });
-        }
-      } else if (f.op === "in") {
-        if (!Array.isArray(f.value) || f.value.length === 0) {
-          ctx.addIssue({
-            code: "custom",
-            path,
-            message: "in takes a non-empty list of values.",
-          });
-        }
-      } else if (f.value === undefined || Array.isArray(f.value)) {
+      const arity = OPERATOR_ARITY[f.op];
+      const fits = {
+        none: f.value === undefined,
+        list: Array.isArray(f.value) && f.value.length > 0,
+        one: f.value !== undefined && !Array.isArray(f.value),
+      }[arity];
+      if (!fits) {
         ctx.addIssue({
           code: "custom",
-          path,
-          message: `${f.op} takes one value, not a list.`,
+          path: ["filter", i, "value"],
+          message: {
+            none: `${f.op} takes no value.`,
+            list: `${f.op} takes a non-empty list of values.`,
+            one: `${f.op} takes one value, not a list.`,
+          }[arity],
         });
       }
     });
@@ -247,28 +242,28 @@ function attributeTypesExpand(columns: string[]): string | undefined {
   return `Attributes($select=LogicalName,AttributeType;$filter=${encodeURIComponent(filter)})`;
 }
 
-function fetchValue(value: string | number | boolean): string {
+function fetchValue(value: Scalar): string {
   if (typeof value === "boolean") return value ? "1" : "0";
   return String(value);
 }
 
 function conditionOf(f: NonNullable<Args["filter"]>[number]): FetchCondition {
   const attribute = f.column;
-  switch (f.op) {
-    case "null":
-    case "not-null":
-      return { attribute, operator: f.op };
-    case "in":
+  // The input schema has checked the values each operator takes.
+  switch (OPERATOR_ARITY[f.op]) {
+    case "none":
+      return { attribute, operator: f.op as "null" | "not-null" };
+    case "list":
       return {
         attribute,
         operator: "in",
-        values: (f.value as (string | number | boolean)[]).map(fetchValue),
+        values: (f.value as Scalar[]).map(fetchValue),
       };
     default:
       return {
         attribute,
-        operator: f.op,
-        value: fetchValue(f.value as string | number | boolean),
+        operator: f.op as Exclude<typeof f.op, "in" | "null" | "not-null">,
+        value: fetchValue(f.value as Scalar),
       };
   }
 }
@@ -304,7 +299,7 @@ export function registerAggregateRecordsTool(
     "aggregate_records",
     {
       description:
-        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup or a choice column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year, day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
+        "Count, sum, average, or take the minimum or maximum of records of one table (entity set), optionally grouped by columns and by parts of a date, computed by Dataverse; only reads. Use it instead of reading records with query_records to count or add them up. Returns { rows: [...] }: one row per group, holding every group's and aggregate's as, ordered by order. A value that is missing is null: a group of rows where the column is empty, or an aggregate over no non-null values (count gives 0). A group by a lookup, a choice or a yes/no column also has <as>_label, the record's name or the choice's label (null for the empty group). A date grouping gives a part of the date as a number, not a period: month is 1 to 12, week the week of the year, quarter the quarter of the fiscal year (while year is the calendar year, so with a fiscal year that does not start in January a quarter is labelled with the calendar year of its dates), day the day of the month; so month, quarter and week are refused unless the same column is also grouped by year, and day unless by year and month. The parts are in the time zone of the user the call runs as, the one that user sees in Dynamics. Only rows that user may read are counted. Dataverse computes totals over at most 50,000 rows: a query that matches more is an error, to be narrowed by the filter, for example to a date range. A Money column is summed as stored, in each record's currency: over records in several currencies, aggregate its <column>_base instead, in the base currency, or group by transactioncurrencyid. countcolumn does not work on a Money column; use count with a not-null filter on it. An unknown entity set or column is an error.",
       inputSchema: AGGREGATE_RECORDS_INPUT,
     },
     async (args) => {
@@ -324,7 +319,9 @@ export function registerAggregateRecordsTool(
       }
 
       const plainColumns = [
-        ...new Set(groups.filter((g) => !g.date).map((g) => g.column)),
+        ...new Set(
+          groups.filter((g) => g.date === undefined).map((g) => g.column),
+        ),
       ];
       // On the server, the catalog's lookup of the table is also its
       // existence check: one metadata request, whether the name is known.
@@ -357,7 +354,11 @@ export function registerAggregateRecordsTool(
         })),
       ];
       const labeled = groups
-        .filter((g) => !g.date && LABELED_TYPES.has(typeOf.get(g.column) ?? ""))
+        .filter(
+          (g) =>
+            g.date === undefined &&
+            LABELED_TYPES.has(typeOf.get(g.column) ?? ""),
+        )
         .map(groupAlias);
 
       let rows: Record<string, unknown>[];

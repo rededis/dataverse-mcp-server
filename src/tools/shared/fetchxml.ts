@@ -19,6 +19,21 @@ export const FETCH_OPERATORS = [
 ] as const;
 type FetchOperator = (typeof FETCH_OPERATORS)[number];
 
+/** How many values each operator takes: none, one, or a list. */
+export const OPERATOR_ARITY: Readonly<
+  Record<FetchOperator, "none" | "one" | "list">
+> = {
+  eq: "one",
+  ne: "one",
+  in: "list",
+  lt: "one",
+  le: "one",
+  gt: "one",
+  ge: "one",
+  null: "none",
+  "not-null": "none",
+};
+
 /** `<condition attribute=… operator=… …/>`; the operator is `eq` when not set. */
 export type FetchCondition =
   | {
