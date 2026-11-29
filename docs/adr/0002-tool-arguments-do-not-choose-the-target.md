@@ -106,8 +106,8 @@ The server checks the `entity_set` of each data tool (`query_records`,
 record first) against the
 metadata (`EntityDefinitions?$filter=EntitySetName eq '…'`, looked up as the
 user the call goes as, found names cached for the life of the process), so
-that a data tool cannot reach an unbound function or action by its name. There the
-name can stand alone as the first path segment (`/WhoAmI`). A bound
+that a data tool cannot reach an unbound function or action by its name.
+There the name can stand alone as the first path segment (`/WhoAmI`). A bound
 `invoke_action` or `invoke_function` is not checked: its entity set is always
 followed by `(<id>)` and the namespaced operation, so a name that is not a
 table only gets an error from Dataverse.
@@ -116,8 +116,8 @@ The stdio package does not do this: it grants every group and every operation
 anyway, and the lookup would cost a request per new entity set.
 
 _Added 2026-11-28 (#200), changed 2026-11-29 (#203)._ With `actAs`, every
-request of a call goes as that user, the lookup included; without it, as the
-application user. Table metadata is the same for every user, so this adds no
+request of a call goes as that user, the lookup included, except the document
+check below that only refuses; without it, as the application user. Table metadata is the same for every user, so this adds no
 check on records, but the rule is one, and a user who may not read the
 table's metadata is refused by the lookup itself (Dataverse answers 403
 `PrivilegeDenied`) before any request reaches the record. Found names are
@@ -204,7 +204,9 @@ from the `Microsoft.Dynamics.CRM.lookuplogicalname` annotation of the lookup
 - The server spends one metadata request per distinct entity set per Dataverse
   user per process (each `actAs` user, and the application user for the
   tokens without `actAs`), plus one per call that names an unknown entity
-  set. `list_record_documents` spends one on every call.
+  set. `list_record_documents` spends one on every call;
+  `download_record_document` and the document read spend one on every call
+  besides the check.
 
 _Added 2026-10-13 with #78._ Each refusal these rules make throws a
 `RefusedError` with a `check` name, and the server's audit log records that

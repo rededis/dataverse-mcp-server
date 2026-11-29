@@ -166,7 +166,7 @@ export class EntitySetCatalog {
   /**
    * The metadata of the table whose entity set is `name`, as findEntitySet
    * gives it, looked up whether the name is known or not; a found name is
-   * remembered, as assertExists would.
+   * remembered in `known`.
    */
   async lookUp<T extends { EntitySetName?: string }>(
     name: string,
