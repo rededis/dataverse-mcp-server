@@ -214,7 +214,7 @@ export function registerMetadataReadTools(
     "get_entity_metadata",
     {
       description:
-        "Get attributes (columns) of a specific Dataverse table. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one dump shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. For the length and other limits of one column, use get_attribute_metadata.",
+        "Get attributes (columns) of a specific Dataverse table. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one dump shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. A table that does not exist is an error. For the length and other limits of one column, use get_attribute_metadata.",
       inputSchema: GET_ENTITY_METADATA_INPUT,
     },
     async ({ entity_logical_name }) => {
@@ -237,10 +237,23 @@ export function registerMetadataReadTools(
       // cost the caller the column list, so the fan-out degrades instead of
       // rejecting — but any degradation is reported, because a silently missing
       // option_set would read as "this column has no options".
+      // Only the base request can reject; the cast requests degrade instead.
+      // The rest of its path is fixed, so a 404 on it means the table is
+      // missing, and no second request checks that.
       const [base, choice] = await Promise.all([
-        client.get(`${attributesPath}${query}`) as Promise<{
-          value: Array<Record<string, unknown>>;
-        }>,
+        (
+          client.get(`${attributesPath}${query}`) as Promise<{
+            value: Array<Record<string, unknown>>;
+          }>
+        ).catch((err: unknown) => {
+          if (!(err instanceof DataverseApiError) || err.status !== 404)
+            throw err;
+          // Retold, not replaced: the audit log keeps Dataverse's 404 and code.
+          throw new ExplainedDataverseError(
+            err,
+            `Entity not found: ${entity_logical_name}`,
+          );
+        }),
         fetchChoiceAttributesSettled(client, attributesPath, optionSetQuery),
       ]);
 

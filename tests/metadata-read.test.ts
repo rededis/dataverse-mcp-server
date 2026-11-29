@@ -620,6 +620,63 @@ describe("get_entity_metadata", () => {
     ).rejects.toThrow(/404/);
   });
 
+  // The create_entity timeout hints tell the agent to look for this answer.
+  it("names the table when the table does not exist", async () => {
+    const server = createMockServer();
+    // Dataverse answers the base request and every cast with the same 404.
+    const client = {
+      get: vi.fn().mockRejectedValue(
+        notFound(
+          JSON.stringify({
+            error: {
+              code: "0x80060888",
+              message:
+                "Entity With Id = LogicalName='nosuchtable' does not exist.",
+            },
+          }),
+        ),
+      ),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const error = await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "nosuchtable" })
+      .catch((e: unknown) => e);
+
+    expect(error.message).toBe("Entity not found: nosuchtable");
+    // The base request and the four casts; no second look at the table.
+    expect(client.get).toHaveBeenCalledTimes(5);
+    // Retold for the agent, logged as the Dataverse error it was.
+    expect(outcomeOf(error)).toEqual({
+      outcome: "dataverse-error",
+      error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
+    });
+  });
+
+  it("passes on a base-request error that is not a 404 unchanged", async () => {
+    const server = createMockServer();
+    const unavailable = new DataverseApiError(
+      503,
+      { method: "GET", url: "https://org.crm.dynamics.com/stub" },
+      "unavailable",
+    );
+    const client = {
+      get: vi.fn(async (url: string) => {
+        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
+        throw unavailable;
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    await expect(
+      server.tools
+        .get("get_entity_metadata")!
+        .handler({ entity_logical_name: "account" }),
+    ).rejects.toBe(unavailable);
+    expect(client.get).toHaveBeenCalledTimes(5);
+  });
+
   // Escaping the quote is not enough: fetch resolves the `..` and drops the
   // rest after `#`, so this name used to read /contacts.
   it.each(["/../contacts?$select=fullname&$top=5#", "o'brien"])(

@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `query_records` description says that a filter with too many conditions across relationships is an error, and to use `Microsoft.Dynamics.CRM.In(...)` for a long list of ids (#47).
 - **BREAKING:** `get_entity_schema` is renamed `get_entity_metadata` and works as before; its description points to `get_attribute_metadata` for the limits of one column. The descriptions of `list_entities`, `get_picklist_options`, `create_record` and `add_attribute`, and the hints after a `create_entity` timeout, use the new name (#199).
 
+### Fixed
+
+- `get_entity_metadata` answers a table that does not exist with `Entity not found: <table>`, the answer the `create_entity` timeout hints tell the agent to look for, and its description says that such a table is an error. Before, the agent got Dataverse's own 404 error. The audit log still records the 404 and its code (#213).
+
 ## [0.10.3] - 2026-11-24
 
 ### Changed
