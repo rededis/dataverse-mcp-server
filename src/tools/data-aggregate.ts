@@ -96,7 +96,7 @@ const AGGREGATE_RECORDS_INPUT = z
             .string()
             .optional()
             .describe(
-              "The group's name in the result rows; defaults to the column, or <column>_<date> with date",
+              "The group's name in the result rows; defaults to the column, or <column>_<date> with date. Without date, <as>_label is reserved for the group's label, whatever the column's type.",
             ),
         }),
       )
