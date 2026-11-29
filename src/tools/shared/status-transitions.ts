@@ -1,4 +1,4 @@
-import { DOMParser, onErrorStopParsing } from "@xmldom/xmldom";
+import { DOMParser, onWarningStopParsing } from "@xmldom/xmldom";
 import { buildODataQuery, escapeODataString } from "./odata.js";
 import type { RawOption } from "./optionset.js";
 
@@ -19,10 +19,12 @@ import type { RawOption } from "./optionset.js";
 // given with confidence.
 function parseXml(xml: string) {
   try {
-    // With onErrorStopParsing, an error stops parsing with a ParseError, as a
-    // fatal error does anyway; warnings are ignored. Passing any onError also
-    // keeps xmldom from writing to console.error.
-    return new DOMParser({ onError: onErrorStopParsing }).parseFromString(
+    // With onWarningStopParsing, a warning or an error stops parsing with a
+    // ParseError, as a fatal error does anyway: xmldom recovers some malformed
+    // input with only a warning (an unquoted attribute value is read as if
+    // quoted). Passing any onError also keeps xmldom from writing to
+    // console.error.
+    return new DOMParser({ onError: onWarningStopParsing }).parseFromString(
       xml,
       "text/xml",
     ).documentElement;
@@ -41,10 +43,17 @@ function parseTransitionData(xml: string): number[] {
     );
   }
   // Only the root's own children, and every one of them: an element of another
-  // name skipped here would turn a renamed format into [] ("no move").
+  // name, or text, skipped here would turn a changed format into [] ("no move").
+  // Whitespace between elements and comments carry nothing and are skipped.
   const targets: number[] = [];
   for (const node of Array.from(root.childNodes)) {
-    if (node.nodeType !== node.ELEMENT_NODE) continue;
+    if (node.nodeType === node.COMMENT_NODE) continue;
+    if (node.nodeType === node.TEXT_NODE && !node.nodeValue?.trim()) continue;
+    if (node.nodeType !== node.ELEMENT_NODE) {
+      throw new Error(
+        "TransitionData has text or other content under allowedtransitions, expected only 'allowedtransition' elements",
+      );
+    }
     const element = node as typeof root;
     if (element.localName !== "allowedtransition") {
       throw new Error(

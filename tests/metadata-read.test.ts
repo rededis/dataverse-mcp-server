@@ -1205,6 +1205,22 @@ describe("get_picklist_options on a Status column", () => {
     expect(parsed.options[0].transitions).toEqual([2]);
   });
 
+  it("skips whitespace and comments between the transitions", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const parsed = await read(
+      statusClient([
+        statusOption(
+          1,
+          0,
+          '<allowedtransitions xmlns="http://schemas.microsoft.com/crm/2009/WebServices">\n  <!-- note -->\n  <allowedtransition sourcestatusid="1" tostatusid="2" />\n  <allowedtransition sourcestatusid="1" tostatusid="3" />\n</allowedtransitions>',
+        ),
+      ]),
+    );
+    expect(parsed.options[0].transitions).toEqual([2, 3]);
+    expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
+  });
+
   it.each([
     [
       "an unclosed tag",
@@ -1240,6 +1256,21 @@ describe("get_picklist_options on a Status column", () => {
       "an allowedtransition nested below another element",
       '<allowedtransitions><x><allowedtransition tostatusid="2"/></x></allowedtransitions>',
       /element 'x' under allowedtransitions/,
+    ],
+    [
+      "an unquoted attribute value, which xmldom only warns about",
+      "<allowedtransitions><allowedtransition tostatusid=2 /></allowedtransitions>",
+      /TransitionData is not valid XML/,
+    ],
+    [
+      "text under the root",
+      "<allowedtransitions>corrupt</allowedtransitions>",
+      /text or other content under allowedtransitions/,
+    ],
+    [
+      "a CDATA section under the root",
+      "<allowedtransitions><![CDATA[2]]></allowedtransitions>",
+      /text or other content under allowedtransitions/,
     ],
   ])(
     "fails on %s in TransitionData instead of returning []",
