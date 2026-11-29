@@ -290,6 +290,19 @@ describe("aggregate_records on the server", () => {
     }
   });
 
+  it("refuses a month grouping without the year, naming it, before any request", async () => {
+    const result = await call("dave-token", "aggregate_records", {
+      entity_set: "accounts",
+      group_by: [{ column: "createdon", date: "month" }],
+      aggregates: [{ fn: "count", as: "n" }],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(
+      'Add { "column": "createdon", "date": "year" } to group_by',
+    );
+    expect(requests).toEqual([]);
+  });
+
   it("refuses an unknown entity set, and reads no records", async () => {
     const result = await aggregate("dave-token", "WhoAmI");
     expect(result).toEqual({
