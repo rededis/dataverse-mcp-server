@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { DataverseClient } from "../client.js";
 import { allowsNothing, assertAllowed, NO_PERMISSIONS } from "./permissions.js";
-import { deleteAfterConfirm, quoted } from "./shared/confirm.js";
+import { confirmingDelete, quoted } from "./shared/confirm.js";
 import {
   assertBodyWithin,
   assertEntitySetName,
@@ -76,8 +76,9 @@ async function describeRecord(
   const named = !nameColumn
     ? " (its table has no primary name column)"
     : name || " (its name is empty or not readable)";
-  const tableName = `${table.LogicalName ?? entity_set}${quoted(table.DisplayName?.UserLocalizedLabel?.Label)}`;
-  return `Delete the record ${id}${named} from the table ${tableName}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
+  const tableLabel = table.DisplayName?.UserLocalizedLabel?.Label;
+  const tableName = table.LogicalName ?? entity_set;
+  return `Delete the record ${id}${named} from the table ${tableName}${quoted(tableLabel)}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
 }
 
 // Each handler checks its arguments in the same order: their shape, then the
@@ -90,7 +91,7 @@ export function registerDataWriteTools(
 ): void {
   const { client, entitySets, deleteStubs = false } = deps;
   const permissions = deps.permissions ?? NO_PERMISSIONS;
-  const deleteConfirmed = deleteAfterConfirm(deps);
+  const deleteAfterConfirm = confirmingDelete(deps);
 
   if (!allowsNothing(permissions.create)) {
     server.registerTool(
@@ -159,7 +160,7 @@ export function registerDataWriteTools(
         // On every round, not only the asking one: the accepted retry and a
         // client that is not asked delete by this check alone (ADR-0002 §4).
         await entitySets?.assertExists(entity_set);
-        return deleteConfirmed(ctx, {
+        return deleteAfterConfirm(ctx, {
           target: `record ${id} from ${entity_set}`,
           ask: () =>
             describeRecord(entitySets ?? new EntitySetCatalog(client), {

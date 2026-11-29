@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { DataverseClient } from "../../client.js";
 import { DataverseTimeoutError, isNotFound } from "../../errors.js";
-import { deleteAfterConfirm, quoted } from "../shared/confirm.js";
+import { confirmingDelete, quoted } from "../shared/confirm.js";
 import { buildODataQuery, escapeODataString } from "../shared/odata.js";
 import { globalOptionSetNotFound } from "../shared/optionset.js";
 import type { ToolDeps, ToolRegistrar } from "../types.js";
@@ -680,7 +680,7 @@ export function registerSchemaTools(
   deps: ToolDeps,
 ): void {
   const { client } = deps;
-  const deleteConfirmed = deleteAfterConfirm(deps);
+  const deleteAfterConfirm = confirmingDelete(deps);
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -1045,7 +1045,7 @@ export function registerSchemaTools(
         const entityEscaped = escapeODataString(entity_logical_name);
         const attrEscaped = escapeODataString(attribute_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes(LogicalName='${attrEscaped}')`;
-        return deleteConfirmed(ctx, {
+        return deleteAfterConfirm(ctx, {
           target: `column ${entity_logical_name}.${attribute_logical_name}`,
           ask: async () => {
             // A column or table that does not exist is Dataverse's 404 here.
@@ -1225,7 +1225,7 @@ export function registerSchemaTools(
         const entityEscaped = escapeODataString(entity_logical_name);
         const keyEscaped = escapeODataString(key_logical_name);
         const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Keys(LogicalName='${keyEscaped}')`;
-        return deleteConfirmed(ctx, {
+        return deleteAfterConfirm(ctx, {
           target: `alternate key ${entity_logical_name}.${key_logical_name}`,
           ask: async () => {
             // A key or table that does not exist is Dataverse's 404 here.

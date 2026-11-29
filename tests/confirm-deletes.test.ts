@@ -413,17 +413,21 @@ describe("delete_record on 2025-11-25", () => {
     expect(dv.writes).toEqual([c.write]);
   });
 
-  it("deletes without asking in a client without elicitation", async () => {
-    const dv = fakeDataverse();
-    const { result, asked } = await callTool(
-      { era, client: dv.client },
-      "delete_record",
-      { entity_set: "leads", id: GUID },
-    );
-    expect(asked).toEqual([]);
-    expect(result.isError).toBeFalsy();
-    expect(dv.writes).toEqual([`DELETE /leads(${GUID})`]);
-  });
+  it.each(CASES)(
+    "$tool deletes without asking in a client without elicitation",
+    async (c) => {
+      const dv = fakeDataverse();
+      const { result, asked } = await callTool(
+        { era, client: dv.client },
+        c.tool,
+        c.args,
+      );
+      expect(asked).toEqual([]);
+      expect(result.isError).toBeFalsy();
+      expect(dv.reads).toEqual([]);
+      expect(dv.writes).toEqual([c.write]);
+    },
+  );
 });
 
 describe("supportsFormElicitation", () => {

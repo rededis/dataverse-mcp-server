@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deleteAfterConfirm, quoted } from "../shared/confirm.js";
+import { confirmingDelete, quoted } from "../shared/confirm.js";
 import {
   assertLocationNames,
   flattenOption,
@@ -97,7 +97,7 @@ export function registerPicklistWriteTools(
   deps: ToolDeps,
 ): void {
   const { client } = deps;
-  const deleteConfirmed = deleteAfterConfirm(deps);
+  const deleteAfterConfirm = confirmingDelete(deps);
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -177,9 +177,11 @@ export function registerPicklistWriteTools(
         const where = params.option_set_name
           ? `the Global OptionSet ${params.option_set_name}`
           : `the column ${params.entity_logical_name}.${params.attribute_logical_name}`;
-        // On every path, not only the one that reads the option set to ask.
+        // readOptionSet checks the names too, but it runs only when the user
+        // is asked: a client that is not asked, or the accepted retry, gets
+        // the check here.
         assertLocationNames(params);
-        return deleteConfirmed(ctx, {
+        return deleteAfterConfirm(ctx, {
           target: `option ${params.value} from ${where}`,
           ask: async () => {
             const optionSet = await readOptionSet(client, params);

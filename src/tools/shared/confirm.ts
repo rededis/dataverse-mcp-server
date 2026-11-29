@@ -19,7 +19,7 @@ import { NotConfirmedError } from "../../errors.js";
 const CONFIRM = "confirm";
 
 /**
- * What a handler needs to ask: the client's capabilities as the 2025-era
+ * Where confirmingDelete reads the client's capabilities as the 2025-era
  * `initialize` declared them. A 2026-07-28 request carries its own in its
  * envelope. Absent on the HTTP server, which serves only the 2026-07-28 era.
  */
@@ -77,7 +77,7 @@ export function quoted(label: string | null | undefined): string {
   return ` ("${short}")`;
 }
 
-interface ConfirmedDelete {
+interface DeleteSteps {
   /** What is deleted, from the arguments alone: for the decline and cancel errors. */
   target: string;
   /**
@@ -93,7 +93,7 @@ interface ConfirmedDelete {
 /** A delete tool's sequence after its own checks: ask, then delete. */
 export type DeleteAfterConfirm = (
   ctx: ServerContext | undefined,
-  steps: ConfirmedDelete,
+  steps: DeleteSteps,
 ) => Promise<CallToolResult | InputRequiredResult>;
 
 /**
@@ -107,7 +107,7 @@ export type DeleteAfterConfirm = (
  * decline and cancel. `ctx` is absent only when a test calls the handler
  * directly.
  */
-export function deleteAfterConfirm(deps: {
+export function confirmingDelete(deps: {
   legacyClientCapabilities?: LegacyClientCapabilities;
 }): DeleteAfterConfirm {
   const legacy = deps.legacyClientCapabilities;
