@@ -340,6 +340,16 @@ describe("get_entity_metadata", () => {
     } as any;
   }
 
+  // The base request fails with `err`; every cast answers an empty collection.
+  function baseRequestFails(err: unknown) {
+    return {
+      get: vi.fn(async (url: string) => {
+        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
+        throw err;
+      }),
+    } as any;
+  }
+
   const STRING_ATTR = {
     LogicalName: "name",
     AttributeType: "String",
@@ -618,12 +628,7 @@ describe("get_entity_metadata", () => {
     const server = createMockServer();
     // Only the base request fails, so the test pins that its 404 is the one
     // retold.
-    const client = {
-      get: vi.fn(async (url: string) => {
-        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
-        throw TABLE_NOT_FOUND;
-      }),
-    } as any;
+    const client = baseRequestFails(TABLE_NOT_FOUND);
     registerAllTools(server, { client, ...stdio() });
 
     const error = await server.tools
@@ -647,12 +652,7 @@ describe("get_entity_metadata", () => {
       { method: "GET", url: "https://org.crm.dynamics.com/stub" },
       "unavailable",
     );
-    const client = {
-      get: vi.fn(async (url: string) => {
-        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
-        throw unavailable;
-      }),
-    } as any;
+    const client = baseRequestFails(unavailable);
     registerAllTools(server, { client, ...stdio() });
 
     await expect(
@@ -667,12 +667,7 @@ describe("get_entity_metadata", () => {
     // Only the class and status make a missing table, not a 404 in the text.
     const server = createMockServer();
     const failure = new Error("Dataverse API error (404): table not found");
-    const client = {
-      get: vi.fn(async (url: string) => {
-        if (url.includes("Microsoft.Dynamics.CRM.")) return { value: [] };
-        throw failure;
-      }),
-    } as any;
+    const client = baseRequestFails(failure);
     registerAllTools(server, { client, ...stdio() });
 
     await expect(
