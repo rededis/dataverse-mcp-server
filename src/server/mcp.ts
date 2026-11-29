@@ -111,8 +111,9 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
     // A client as the user the call goes as: with actAs, that user.
     const asCaller = (view: DataverseClient) =>
       actingAs ? view.onBehalfOf(actingAs) : view;
-    // The call's own lookups, counted as requests but not as records. As the
-    // application user, for the document check that only refuses
+    // The call's own lookups, counted as requests but not as records: as the
+    // call's user for the entity-set catalog (asCaller), and as the
+    // application user for the document check that only refuses
     // (LocateDeps).
     const lookups = client.observed(metrics.lookups);
     const toolDeps: ToolDeps = {
