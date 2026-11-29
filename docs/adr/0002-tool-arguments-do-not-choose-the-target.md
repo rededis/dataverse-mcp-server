@@ -101,7 +101,7 @@ stdio package keeps `"*"`: it grants every table anyway.
 ### 4. On the server, an entity set must exist
 
 The server checks the `entity_set` of each data tool (`query_records`,
-`get_record`, `create_record`, `update_record`, `delete_record`,
+`get_record`, `aggregate_records`, `create_record`, `update_record`, `delete_record`,
 `list_record_documents`, and `download_record_document`, which read the
 record first) against the
 metadata (`EntityDefinitions?$filter=EntitySetName eq '…'`, looked up as the

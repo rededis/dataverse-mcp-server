@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DataverseClient } from "../../src/client.js";
 import {
+  type FetchCondition,
   type FetchQuery,
   runFetchXml,
 } from "../../src/tools/shared/fetchxml.js";
@@ -28,7 +29,7 @@ describe("the FetchXML of a query", () => {
             conditions: [{ attribute: "leadid", value: "x" }],
           },
         ],
-        order: { attribute: "modified", descending: true },
+        order: [{ attribute: "modified", descending: true }],
         count: 100,
         totalCount: true,
       }),
@@ -76,7 +77,7 @@ describe("the FetchXML of a query", () => {
       {
         entity: "lead",
         attributes: ["a"],
-        order: { attribute: "a b", descending: false },
+        order: [{ attribute: "a b", descending: false }],
       },
     ],
     [
@@ -87,10 +88,194 @@ describe("the FetchXML of a query", () => {
         links: [{ entity: "<x>", from: "a", to: "b", conditions: [] }],
       },
     ],
+    [
+      "alias",
+      {
+        entity: "lead",
+        attributes: [{ name: "a", alias: 'n"/>', aggregate: "sum" }],
+        aggregate: true,
+      },
+    ],
+    [
+      "order alias",
+      {
+        entity: "lead",
+        attributes: [{ name: "a", alias: "n", aggregate: "sum" }],
+        aggregate: true,
+        order: [{ alias: "n x", descending: false }],
+      },
+    ],
   ])("refuses a %s that is not a logical name", async (_what, query) => {
     await expect(toFetchXml(query as FetchQuery)).rejects.toThrow(
       /Invalid FetchXML name/,
     );
+  });
+});
+
+describe("the FetchXML of an aggregate query", () => {
+  it("has the aggregates, groups with date grouping, and order by alias", async () => {
+    expect(
+      await toFetchXml({
+        entity: "invoice",
+        aggregate: true,
+        attributes: [
+          { name: "duedate", alias: "y", groupby: true, dategrouping: "year" },
+          { name: "duedate", alias: "m", groupby: true, dategrouping: "month" },
+          { name: "statuscode", alias: "status", groupby: true },
+          { name: "invoiceid", alias: "n", aggregate: "count" },
+          { name: "totalamount", alias: "due", aggregate: "sum" },
+        ],
+        order: [
+          { alias: "y", descending: false },
+          { alias: "due", descending: true },
+        ],
+      }),
+    ).toBe(
+      '<fetch aggregate="true"><entity name="invoice">' +
+        '<attribute name="duedate" groupby="true" dategrouping="year" alias="y"/>' +
+        '<attribute name="duedate" groupby="true" dategrouping="month" alias="m"/>' +
+        '<attribute name="statuscode" groupby="true" alias="status"/>' +
+        '<attribute name="invoiceid" aggregate="count" alias="n"/>' +
+        '<attribute name="totalamount" aggregate="sum" alias="due"/>' +
+        '<order alias="y" descending="false"/>' +
+        '<order alias="due" descending="true"/>' +
+        "</entity></fetch>",
+    );
+  });
+
+  it.each(["count", "countcolumn", "sum", "avg", "min", "max"] as const)(
+    "writes the %s aggregate",
+    async (fn) => {
+      expect(
+        await toFetchXml({
+          entity: "invoice",
+          aggregate: true,
+          attributes: [{ name: "totalamount", alias: "v", aggregate: fn }],
+        }),
+      ).toContain(
+        `<attribute name="totalamount" aggregate="${fn}" alias="v"/>`,
+      );
+    },
+  );
+
+  it.each(["year", "quarter", "month", "week", "day"] as const)(
+    "writes the %s date grouping",
+    async (date) => {
+      expect(
+        await toFetchXml({
+          entity: "invoice",
+          aggregate: true,
+          attributes: [
+            { name: "duedate", alias: "d", groupby: true, dategrouping: date },
+          ],
+        }),
+      ).toContain(
+        `<attribute name="duedate" groupby="true" dategrouping="${date}" alias="d"/>`,
+      );
+    },
+  );
+
+  it("refuses an aggregate, a date grouping or an operator it does not know", async () => {
+    const base = { entity: "invoice", aggregate: true };
+    await expect(
+      toFetchXml({
+        ...base,
+        attributes: [
+          { name: "a", alias: "v", aggregate: "median" as unknown as "sum" },
+        ],
+      }),
+    ).rejects.toThrow(/Unsupported FetchXML aggregate/);
+    await expect(
+      toFetchXml({
+        ...base,
+        attributes: [
+          {
+            name: "a",
+            alias: "v",
+            groupby: true,
+            dategrouping: "fiscal-year" as unknown as "year",
+          },
+        ],
+      }),
+    ).rejects.toThrow(/Unsupported FetchXML date grouping/);
+    await expect(
+      toFetchXml({
+        entity: "invoice",
+        attributes: ["a"],
+        conditions: [
+          { attribute: "a", operator: "like" as unknown as "eq", value: "x" },
+        ],
+      }),
+    ).rejects.toThrow(/Unsupported FetchXML operator/);
+  });
+});
+
+describe("the conditions of a query", () => {
+  const conditionOf = async (condition: FetchCondition) =>
+    (
+      await toFetchXml({
+        entity: "invoice",
+        attributes: ["name"],
+        conditions: [condition],
+      })
+    ).replace(/^.*<filter type="and">|<\/filter>.*$/g, "");
+
+  it.each(["eq", "ne", "lt", "le", "gt", "ge"] as const)(
+    "writes %s with its value",
+    async (operator) => {
+      expect(
+        await conditionOf({ attribute: "totalamount", operator, value: "10" }),
+      ).toBe(
+        `<condition attribute="totalamount" operator="${operator}" value="10"/>`,
+      );
+    },
+  );
+
+  it("writes in with a value element each, escaped", async () => {
+    expect(
+      await conditionOf({
+        attribute: "statuscode",
+        operator: "in",
+        values: ["1", "<2>"],
+      }),
+    ).toBe(
+      '<condition attribute="statuscode" operator="in"><value>1</value><value>&lt;2&gt;</value></condition>',
+    );
+  });
+
+  it("refuses in with no values", async () => {
+    await expect(
+      conditionOf({ attribute: "statuscode", operator: "in", values: [] }),
+    ).rejects.toThrow(/at least one value/);
+  });
+
+  it.each(["null", "not-null"] as const)(
+    "writes %s with no value",
+    async (operator) => {
+      expect(await conditionOf({ attribute: "paidon", operator })).toBe(
+        `<condition attribute="paidon" operator="${operator}"/>`,
+      );
+    },
+  );
+});
+
+describe("runFetchXml with formatted values", () => {
+  it("asks for formatted values when the query wants them", async () => {
+    const c = { request: vi.fn(async () => ({ value: [] })) };
+    await runFetchXml(c as unknown as DataverseClient, "accounts", {
+      entity: "account",
+      attributes: ["name"],
+      formattedValues: true,
+    });
+    expect(c.request.mock.calls[0]).toEqual([
+      expect.any(String),
+      {
+        headers: {
+          Prefer:
+            'odata.include-annotations="OData.Community.Display.V1.FormattedValue"',
+        },
+      },
+    ]);
   });
 });
 

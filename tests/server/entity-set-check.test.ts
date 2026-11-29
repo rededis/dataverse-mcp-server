@@ -167,6 +167,12 @@ const query = (token: string) =>
 const listDocuments = (token: string, entity_set = "accounts") =>
   call(token, "list_record_documents", { entity_set, id: GUID });
 
+const aggregate = (token: string, entity_set = "accounts") =>
+  call(token, "aggregate_records", {
+    entity_set,
+    aggregates: [{ fn: "count", as: "n" }],
+  });
+
 const lookups = () =>
   requests.filter((r) => r.path.startsWith("/EntityDefinitions?"));
 
@@ -201,6 +207,7 @@ describe("the entity-set check on the server", () => {
   it.each([
     ["query_records", () => query("nora-token")],
     ["list_record_documents", () => listDocuments("nora-token")],
+    ["aggregate_records", () => aggregate("nora-token")],
   ])(
     "%s: a user refused the table's metadata gets the privilege message, and no record is read",
     async (_tool, run) => {
@@ -248,6 +255,43 @@ describe("list_record_documents on the server", () => {
 
   it("asks as the token's user, and refuses an unknown entity set", async () => {
     const result = await listDocuments("dave-token", "WhoAmI");
+    expect(result).toEqual({
+      isError: true,
+      text: expect.stringContaining("Unknown entity set: 'WhoAmI'"),
+    });
+    expect(requests).toEqual([{ path: expect.any(String), as: DAVE }]);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        outcome: "refused",
+        check: "unknown-entity-set",
+        dataverseRequests: 1,
+      }),
+    ]);
+  });
+});
+
+describe("aggregate_records on the server", () => {
+  it("sends one metadata request per call, whether the table is known or not", async () => {
+    for (const [token, as] of [
+      ["dave-token", DAVE],
+      ["dave-token", DAVE],
+      ["alice-token", undefined],
+    ] as const) {
+      requests = [];
+      const result = await aggregate(token);
+      expect(result).toEqual({ isError: false, text: expect.any(String) });
+      expect(lookups()).toEqual([
+        { path: expect.any(String), ...(as && { as }) },
+      ]);
+      expect(requests.map((r) => r.path)).toEqual([
+        expect.stringMatching(/^\/EntityDefinitions\?/),
+        expect.stringMatching(/^\/accounts\?fetchXml=<fetch aggregate="true">/),
+      ]);
+    }
+  });
+
+  it("refuses an unknown entity set, and reads no records", async () => {
+    const result = await aggregate("dave-token", "WhoAmI");
     expect(result).toEqual({
       isError: true,
       text: expect.stringContaining("Unknown entity set: 'WhoAmI'"),

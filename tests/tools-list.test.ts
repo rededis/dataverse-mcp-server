@@ -71,6 +71,7 @@ describe("tools/list", () => {
         "get_attribute_metadata",
         "query_records",
         "get_record",
+        "aggregate_records",
         "create_record",
         "update_record",
         "delete_record",

@@ -6,10 +6,60 @@
 import type { DataverseClient } from "../../client.js";
 import { assertEntitySetName, assertLogicalName } from "./paths.js";
 
-/** `<condition attribute=… operator="eq" value=…/>`: only equality is needed so far. */
-interface FetchCondition {
-  attribute: string;
-  value: string;
+export const FETCH_OPERATORS = [
+  "eq",
+  "ne",
+  "in",
+  "lt",
+  "le",
+  "gt",
+  "ge",
+  "null",
+  "not-null",
+] as const;
+type FetchOperator = (typeof FETCH_OPERATORS)[number];
+
+/** `<condition attribute=… operator=… …/>`; the operator is `eq` when not set. */
+export type FetchCondition =
+  | {
+      attribute: string;
+      operator?: Exclude<FetchOperator, "in" | "null" | "not-null">;
+      value: string;
+    }
+  | { attribute: string; operator: "in"; values: string[] }
+  | { attribute: string; operator: "null" | "not-null" };
+
+export const FETCH_AGGREGATES = [
+  "count",
+  "countcolumn",
+  "sum",
+  "avg",
+  "min",
+  "max",
+] as const;
+type FetchAggregate = (typeof FETCH_AGGREGATES)[number];
+
+export const DATE_GROUPINGS = [
+  "year",
+  "quarter",
+  "month",
+  "week",
+  "day",
+] as const;
+export type DateGrouping = (typeof DATE_GROUPINGS)[number];
+
+/** A column of an aggregate query: an aggregate of it, or a group by it. */
+export interface FetchAttribute {
+  name: string;
+  alias: string;
+  aggregate?: FetchAggregate;
+  groupby?: boolean;
+  /**
+   * Only with `groupby`: a part of the date, not a period (`month` is 1–12).
+   * `usertimezone` is left at its default, the time zone of the user the
+   * request goes as.
+   */
+  dategrouping?: DateGrouping;
 }
 
 /** An inner join (`link-entity`) to another table, filtered on its own columns. */
@@ -23,19 +73,31 @@ export interface FetchLink {
   conditions: FetchCondition[];
 }
 
+/** An aggregate query orders by an alias, any other by a column. */
+type FetchOrder =
+  | { attribute: string; descending: boolean }
+  | { alias: string; descending: boolean };
+
 export interface FetchQuery {
   /** The logical name of the table queried. */
   entity: string;
-  /** Listed by name: `<all-attributes/>` fails on some virtual tables. */
-  attributes: string[];
+  /**
+   * Listed by name: `<all-attributes/>` fails on some virtual tables. An
+   * aggregate query lists its aggregates and groups instead.
+   */
+  attributes: (string | FetchAttribute)[];
+  /** `aggregate="true"`: one row per group, holding the aliases. */
+  aggregate?: boolean;
   /** Combined with "and". */
   conditions?: FetchCondition[];
   links?: FetchLink[];
-  order?: { attribute: string; descending: boolean };
+  order?: FetchOrder[];
   /** Rows on the one page read. */
   count?: number;
   /** Ask Dataverse for the number of matching rows, counted up to 5000. */
   totalCount?: boolean;
+  /** Ask for each value's formatted value: a lookup's name, a choice's label. */
+  formattedValues?: boolean;
 }
 
 export interface FetchResult<T> {
@@ -51,12 +113,36 @@ export interface FetchResult<T> {
 const TOTAL_COUNT = "Microsoft.Dynamics.CRM.totalrecordcount";
 const TOTAL_COUNT_EXCEEDED =
   "Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded";
-const TOTAL_COUNT_PREFER = `odata.include-annotations="${TOTAL_COUNT},${TOTAL_COUNT_EXCEEDED}"`;
+/** The annotation `<field>@…` that holds a value as Dataverse shows it. */
+export const FORMATTED_VALUE = "OData.Community.Display.V1.FormattedValue";
 
-/** A table or column name, checked before it goes into the XML. */
+/** The Prefer header that asks for the annotations the query needs. */
+function preferOf(query: FetchQuery): string | undefined {
+  const annotations = [
+    ...(query.totalCount ? [TOTAL_COUNT, TOTAL_COUNT_EXCEEDED] : []),
+    ...(query.formattedValues ? [FORMATTED_VALUE] : []),
+  ];
+  return annotations.length === 0
+    ? undefined
+    : `odata.include-annotations="${annotations.join(",")}"`;
+}
+
+/** A table or column name, or an alias, checked before it goes into the XML. */
 function logicalName(value: string): string {
   assertLogicalName(value, "FetchXML name");
   return value;
+}
+
+/** A keyword from a fixed list, checked before it goes into the XML. */
+function oneOf<T extends string>(
+  value: string,
+  allowed: readonly T[],
+  what: string,
+): T {
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`Unsupported FetchXML ${what}: '${value}'`);
+  }
+  return value as T;
 }
 
 function escapeAttribute(value: string): string {
@@ -68,29 +154,59 @@ function escapeAttribute(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function conditionXml(c: FetchCondition): string {
+  const operator = oneOf(c.operator ?? "eq", FETCH_OPERATORS, "operator");
+  const head = `<condition attribute="${logicalName(c.attribute)}" operator="${operator}"`;
+  if ("values" in c) {
+    // An empty list is no condition Dataverse accepts.
+    if (c.values.length === 0) {
+      throw new Error("A FetchXML 'in' condition needs at least one value");
+    }
+    const values = c.values
+      .map((v) => `<value>${escapeAttribute(v)}</value>`)
+      .join("");
+    return `${head}>${values}</condition>`;
+  }
+  if ("value" in c) return `${head} value="${escapeAttribute(c.value)}"/>`;
+  return `${head}/>`;
+}
+
 function filterXml(conditions: FetchCondition[] | undefined): string {
   if (!conditions || conditions.length === 0) return "";
-  const inner = conditions
-    .map(
-      (c) =>
-        `<condition attribute="${logicalName(c.attribute)}" operator="eq" value="${escapeAttribute(c.value)}"/>`,
-    )
-    .join("");
-  return `<filter type="and">${inner}</filter>`;
+  return `<filter type="and">${conditions.map(conditionXml).join("")}</filter>`;
+}
+
+function attributeXml(a: string | FetchAttribute): string {
+  if (typeof a === "string") return `<attribute name="${logicalName(a)}"/>`;
+  const parts = [
+    `name="${logicalName(a.name)}"`,
+    a.groupby && `groupby="true"`,
+    a.dategrouping !== undefined &&
+      `dategrouping="${oneOf(a.dategrouping, DATE_GROUPINGS, "date grouping")}"`,
+    a.aggregate !== undefined &&
+      `aggregate="${oneOf(a.aggregate, FETCH_AGGREGATES, "aggregate")}"`,
+    `alias="${logicalName(a.alias)}"`,
+  ].filter(Boolean);
+  return `<attribute ${parts.join(" ")}/>`;
+}
+
+function orderXml(o: FetchOrder): string {
+  const by =
+    "alias" in o
+      ? `alias="${logicalName(o.alias)}"`
+      : `attribute="${logicalName(o.attribute)}"`;
+  return `<order ${by} descending="${o.descending === true}"/>`;
 }
 
 /** The query as FetchXML. Names are checked; values are escaped. */
 function toFetchXml(query: FetchQuery): string {
   const fetch = [
+    query.aggregate && `aggregate="true"`,
     query.count !== undefined && `count="${Math.trunc(query.count)}"`,
     query.totalCount && `returntotalrecordcount="true"`,
   ].filter(Boolean);
-  const attributes = query.attributes
-    .map((a) => `<attribute name="${logicalName(a)}"/>`)
-    .join("");
-  const order = query.order
-    ? `<order attribute="${logicalName(query.order.attribute)}" descending="${query.order.descending}"/>`
-    : "";
+  const attributes = query.attributes.map(attributeXml).join("");
+  const order = (query.order ?? []).map(orderXml).join("");
   const links = (query.links ?? [])
     .map(
       (l) =>
@@ -112,9 +228,10 @@ export async function runFetchXml<T>(
 ): Promise<FetchResult<T>> {
   assertEntitySetName(entitySet);
   const path = `/${entitySet}?fetchXml=${encodeURIComponent(toFetchXml(query))}`;
+  const prefer = preferOf(query);
   const page = (await client.request(
     path,
-    query.totalCount ? { headers: { Prefer: TOTAL_COUNT_PREFER } } : {},
+    prefer === undefined ? {} : { headers: { Prefer: prefer } },
   )) as Record<string, unknown> & { value?: T[] };
   const total = page[`@${TOTAL_COUNT}`];
   const exceeded = page[`@${TOTAL_COUNT_EXCEEDED}`];
