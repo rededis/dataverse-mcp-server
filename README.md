@@ -67,7 +67,7 @@ Verify the result with `get_picklist_options`: a bound column reports `is_global
 ### Picklist option management
 | Tool | Description |
 |------|-------------|
-| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]` |
+| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]`; for a Status column also each option's `state` and `transitions` (the status transition matrix) |
 | `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`) |
 | `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`) |
 | `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`) |
@@ -102,6 +102,26 @@ The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` 
   "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
 }
 ```
+
+#### Status transitions
+
+A table can restrict which status reason a record may move to. For a Status column (`statuscode`), `get_picklist_options` returns that matrix: `enforce_state_transitions` (the table's `EnforceStateTransitions`) next to `options`, and on each option its `state` (the `statecode` value it belongs to) and `transitions` (the status reason values a record may move to from it):
+
+```jsonc
+{
+  "option_set": { "name": "contoso_ticket_statuscode", "is_global": false, "metadata_id": "…" },
+  "enforce_state_transitions": true,
+  "options": [
+    { "value": 1, "label": "New", "state": 0, "transitions": [2, 3] },
+    { "value": 2, "label": "In Progress", "state": 0, "transitions": [3] },
+    { "value": 3, "label": "Closed", "state": 1, "transitions": [] }
+  ]
+}
+```
+
+`transitions: []` means no move from that status reason is allowed. When `enforce_state_transitions` is `false`, the matrix does not apply, whatever `transitions` holds: `null`, or a list the option still stores. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
+
+Other choice columns return no `state`, `transitions` or `enforce_state_transitions`.
 
 ### Actions & functions
 | Tool | Description |

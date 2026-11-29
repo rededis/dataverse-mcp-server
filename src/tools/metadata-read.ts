@@ -20,7 +20,9 @@ import {
   OPTION_SET_EXPAND,
   OPTION_SET_IDENTITY_SELECT,
   type OptionSetSummary,
+  type RawOption,
   type RawOptionSet,
+  STATUS_ATTRIBUTE_CAST,
   summarizeOptionSet,
 } from "./shared/optionset.js";
 import { assertLogicalName } from "./shared/paths.js";
@@ -28,6 +30,10 @@ import {
   LOCATION_INPUT,
   validatePicklistLocation,
 } from "./shared/picklist-location.js";
+import {
+  fetchEnforceStateTransitions,
+  statusOptionFields,
+} from "./shared/status-transitions.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
 const METADATA_ID_CHUNK_SIZE = 50;
@@ -323,12 +329,15 @@ export function registerMetadataReadTools(
     "get_picklist_options",
     {
       description:
-        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_metadata shows which columns of a table are choices.",
+        "Read a Local or Global OptionSet as { option_set: { name, is_global, metadata_id }, options: [{ value, label }] }. Use is_global to tell whether a column holds a local copy of the values or is bound to a shared Global OptionSet — matching values alone do not prove a binding. Works for Choice, Status, State and MultiSelect columns; a column or option set that does not exist is an error. get_entity_metadata shows which columns of a table are choices. A Status column (statuscode) also returns the table's status transition matrix: enforce_state_transitions next to options, and on each option state (the statecode value it belongs to) and transitions (the status reason values a record may move to from it). transitions [] means no move from that status reason is allowed. When enforce_state_transitions is false the matrix does not apply, whatever transitions holds: null, or a list the option still stores. To get one record's allowed transitions, read its statuscode with get_record, then take that option's transitions.",
       inputSchema: LOCATION_INPUT,
     },
     async (params) => {
       validatePicklistLocation(params);
       let optionSet: RawOptionSet;
+      // Set for a Status column only. A Status option set is always local to its
+      // table, so it never comes through option_set_name.
+      let enforceStateTransitions: boolean | undefined;
       if (params.option_set_name) {
         assertLogicalName(params.option_set_name, "option set name");
         const escaped = escapeODataString(params.option_set_name);
@@ -381,10 +390,25 @@ export function registerMetadataReadTools(
           );
         }
         optionSet = row.OptionSet;
+        if (row.cast === STATUS_ATTRIBUTE_CAST) {
+          enforceStateTransitions = await fetchEnforceStateTransitions(
+            client,
+            entity,
+          );
+        }
       }
+      const enforce = enforceStateTransitions;
+      const statusFields =
+        enforce === undefined
+          ? () => ({})
+          : (opt: RawOption) => statusOptionFields(opt, enforce);
       const payload = {
         option_set: flattenOptionSet(optionSet),
-        options: (optionSet.Options ?? []).map(flattenOption),
+        ...(enforce !== undefined && { enforce_state_transitions: enforce }),
+        options: (optionSet.Options ?? []).map((opt) => ({
+          ...flattenOption(opt),
+          ...statusFields(opt),
+        })),
       };
       return {
         content: [
@@ -452,7 +476,7 @@ export function registerMetadataReadTools(
     "get_attribute_metadata",
     {
       description:
-        "Read the definition of one column, read-only, as the JSON Dataverse returns for its type (@odata.type), with every property of that type. Its limits come with it: MaxLength for String and Memo columns, the length a write is checked against (not DatabaseLength); MinValue and MaxValue for numbers, rounded to ±9223372036854776000 for BigInt; Precision, Format and the rest. Choice options are not included; read them with get_picklist_options. A table or column that does not exist is an error. Use it before writing a value whose size the column may limit; get_entity_metadata lists all columns of a table.",
+        "Read the definition of one column, read-only, as the JSON Dataverse returns for its type (@odata.type), with every property of that type. Its limits come with it: MaxLength for String and Memo columns, the length a write is checked against (not DatabaseLength); MinValue and MaxValue for numbers, rounded to ±9223372036854776000 for BigInt; Precision, Format and the rest. Choice options are not included; read them with get_picklist_options, which also returns the status transitions of a Status column. A table or column that does not exist is an error. Use it before writing a value whose size the column may limit; get_entity_metadata lists all columns of a table.",
       inputSchema: GET_ATTRIBUTE_METADATA_INPUT,
     },
     async ({ entity_logical_name, attribute_logical_name }) => {
