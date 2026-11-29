@@ -69,7 +69,7 @@
     "@vitest/coverage-v8": "5.1.0",
     "esbuild": "0.28.2",
     "husky": "^9.1.7",
-    "knip": "6.45.1",
+    "knip": "6.48.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "5.1.0"
