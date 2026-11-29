@@ -353,13 +353,12 @@ export function registerAggregateRecordsTool(
           aggregate: a.fn,
         })),
       ];
-      const labeled = groups
-        .filter(
-          (g) =>
-            g.date === undefined &&
-            LABELED_TYPES.has(typeOf.get(g.column) ?? ""),
-        )
-        .map(groupAlias);
+      // Each group's name, and whether it gets <as>_label: once, not per row.
+      const groupNames = groups.map((g) => ({
+        name: groupAlias(g),
+        labeled:
+          g.date === undefined && LABELED_TYPES.has(typeOf.get(g.column) ?? ""),
+      }));
 
       let rows: Record<string, unknown>[];
       try {
@@ -375,7 +374,7 @@ export function registerAggregateRecordsTool(
               alias: o.by,
               descending: o.descending === true,
             })),
-            formattedValues: labeled.length > 0,
+            formattedValues: groupNames.some((g) => g.labeled),
           },
         ));
       } catch (err) {
@@ -385,10 +384,9 @@ export function registerAggregateRecordsTool(
       // Dataverse leaves out an alias without a value; every row gets all.
       const shaped = rows.map((row) => {
         const out: Record<string, unknown> = {};
-        for (const g of groups) {
-          const name = groupAlias(g);
+        for (const { name, labeled } of groupNames) {
           out[name] = row[name] ?? null;
-          if (labeled.includes(name)) {
+          if (labeled) {
             out[`${name}_label`] = row[`${name}@${FORMATTED_VALUE}`] ?? null;
           }
         }
