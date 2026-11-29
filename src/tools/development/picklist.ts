@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { confirmDelete } from "../shared/confirm.js";
+import { flattenOption, readOptionSet } from "../shared/optionset.js";
 import {
   LOCATION_SHAPE,
   type PicklistLocation,
@@ -90,7 +92,7 @@ export function registerPicklistWriteTools(
   server: ToolRegistrar,
   deps: ToolDeps,
 ): void {
-  const { client } = deps;
+  const { client, legacyClientCapabilities } = deps;
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -162,11 +164,29 @@ export function registerPicklistWriteTools(
       "delete_picklist_option",
       {
         description:
-          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number — warn the user before deleting.",
+          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once, so warn the user before calling there.",
         inputSchema: DELETE_PICKLIST_OPTION_INPUT,
       },
-      async (params) => {
+      async (params, ctx) => {
         validatePicklistLocation(params);
+        const where = params.option_set_name
+          ? `the Global OptionSet ${params.option_set_name}`
+          : `the column ${params.entity_logical_name}.${params.attribute_logical_name}`;
+        const asking = await confirmDelete(ctx, legacyClientCapabilities, {
+          target: `option ${params.value} from ${where}`,
+          ask: async () => {
+            const optionSet = await readOptionSet(client, params);
+            const option = (optionSet.Options ?? [])
+              .map(flattenOption)
+              .find((o) => o.value === params.value);
+            if (!option) {
+              throw new Error(`Option ${params.value} not found in ${where}.`);
+            }
+            const label = option.label ? ` ("${option.label}")` : "";
+            return `Delete the option ${params.value}${label} from ${where}? Records that hold this value keep the number, which no longer has a label.`;
+          },
+        });
+        if (asking) return asking;
         const body: Record<string, unknown> = { Value: params.value };
         addLocationToBody(body, params);
         if (params.solution_unique_name) {

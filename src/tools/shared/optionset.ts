@@ -2,6 +2,11 @@
 // get_picklist_options (metadata-read) and by add_attribute / create_entity
 // (development).
 
+import { isNotFound } from "../../errors.js";
+import { buildODataQuery, escapeODataString } from "./odata.js";
+import { assertLogicalName } from "./paths.js";
+import type { PicklistLocation } from "./picklist-location.js";
+
 // OptionSet is declared on EnumAttributeMetadata, not on the base AttributeMetadata
 // that the plain /Attributes collection returns — so reading it always requires a
 // type-cast segment.
@@ -89,6 +94,70 @@ export function summarizeOptionSet(os: RawOptionSet): OptionSetSummary {
 
 export function globalOptionSetNotFound(name: string): Error {
   return new Error(`Global OptionSet not found: '${name}'`);
+}
+
+/**
+ * The OptionSet at a location validatePicklistLocation accepted, with its
+ * options: a Global one by name, or the one a choice column holds. One that
+ * does not exist is an error. Shared by get_picklist_options and the
+ * question delete_picklist_option asks.
+ */
+export async function readOptionSet(
+  client: { get(path: string): Promise<unknown> },
+  location: PicklistLocation,
+): Promise<RawOptionSet> {
+  if (location.option_set_name) {
+    assertLogicalName(location.option_set_name, "option set name");
+    const escaped = escapeODataString(location.option_set_name);
+    const query = buildODataQuery({
+      $select: `${OPTION_SET_IDENTITY_SELECT},Options`,
+    });
+    // Dataverse rejects $filter on /GlobalOptionSetDefinitions (405), so address by alternate key (Name).
+    // Cast to OptionSetMetadata — Options lives on the derived type, not the base GlobalOptionSetDefinition.
+    try {
+      return (await client.get(
+        `/GlobalOptionSetDefinitions(Name='${escaped}')/Microsoft.Dynamics.CRM.OptionSetMetadata${query}`,
+      )) as RawOptionSet;
+    } catch (err) {
+      if (isNotFound(err)) {
+        throw globalOptionSetNotFound(location.option_set_name);
+      }
+      throw err;
+    }
+  }
+  // validatePicklistLocation guarantees both are present when option_set_name is absent
+  const entity = location.entity_logical_name ?? "";
+  const attr = location.attribute_logical_name ?? "";
+  assertLogicalName(entity, "entity logical name");
+  assertLogicalName(attr, "attribute logical name");
+  const entityEscaped = escapeODataString(entity);
+  const attrEscaped = escapeODataString(attr);
+  const query = buildODataQuery({
+    $filter: `LogicalName eq '${attrEscaped}'`,
+    $select: "LogicalName",
+    $expand: OPTION_SET_EXPAND,
+  });
+  const rows = await fetchChoiceAttributes(
+    client,
+    `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes`,
+    query,
+  );
+  const [row] = rows;
+  if (!row) {
+    throw new Error(
+      `Choice attribute not found: ${entity}.${attr} — no Choice, Status, State or MultiSelect column with that logical name`,
+    );
+  }
+  // Not defaulted to {}: an absent OptionSet would flatten to
+  // is_global: false, reporting a local set with full confidence on data that
+  // never arrived. is_global is the entire point of get_picklist_options, so
+  // an unknown answer has to fail rather than guess.
+  if (!row.OptionSet) {
+    throw new Error(
+      `OptionSet metadata missing for ${entity}.${attr} — cannot tell whether it is Local or Global`,
+    );
+  }
+  return row.OptionSet;
 }
 
 export interface ChoiceAttributeRow {

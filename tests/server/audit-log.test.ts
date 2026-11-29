@@ -177,8 +177,21 @@ async function call(
   token: string,
   tool: string,
   args: Record<string, unknown>,
-  options: { id?: string | number; headers?: Record<string, string> } = {},
+  options: {
+    id?: string | number;
+    headers?: Record<string, string>;
+    /** The client's capabilities, in the request's envelope. */
+    capabilities?: Record<string, unknown>;
+    /** A retry's answers to the server's input requests. */
+    inputResponses?: Record<string, unknown>;
+  } = {},
 ) {
+  const meta = options.capabilities
+    ? {
+        ...META,
+        "io.modelcontextprotocol/clientCapabilities": options.capabilities,
+      }
+    : META;
   const res = await app.fetch(
     new Request(`${BASE}/mcp`, {
       method: "POST",
@@ -193,7 +206,14 @@ async function call(
         jsonrpc: "2.0",
         id: options.id ?? 1,
         method: "tools/call",
-        params: { name: tool, arguments: args, _meta: META },
+        params: {
+          name: tool,
+          arguments: args,
+          _meta: meta,
+          ...(options.inputResponses && {
+            inputResponses: options.inputResponses,
+          }),
+        },
       }),
     }),
   );
@@ -519,6 +539,114 @@ describe("refusals and errors", () => {
     expect(text).toContain("isError");
     expect(errors).toEqual([]);
   });
+});
+
+// A delete asks the user first (#204). On the server that is two POSTs: the
+// asking round, then the client's retry with the answer.
+describe("a delete's confirmation", () => {
+  const FORM = { elicitation: { form: {} } };
+  const ARGS = { entity_set: "emails", id: GUID };
+  const deletes: string[] = [];
+
+  // An email whose primary name is CANARY, which the question shows and no
+  // line may contain.
+  function anEmail(request: HttpRequest): HttpResponse {
+    const path = decodeURIComponent(
+      request.url.replace(/^.*\/api\/data\/v9\.2/, ""),
+    );
+    if (path.startsWith("/EntityDefinitions?")) {
+      return json({
+        value: [
+          {
+            EntitySetName: "emails",
+            LogicalName: "email",
+            PrimaryIdAttribute: "activityid",
+            PrimaryNameAttribute: "subject",
+          },
+        ],
+      });
+    }
+    if (request.method === "DELETE") {
+      deletes.push(path);
+      return { status: 204, headers: new Headers(), body: "" };
+    }
+    if (path.startsWith("/emails(")) return json({ subject: CANARY });
+    return defaultAnswer(request);
+  }
+
+  afterEach(() => {
+    deletes.length = 0;
+  });
+
+  it("logs the asking round as input-required, and deletes nothing", async () => {
+    answer = anEmail;
+    const { text } = await call("wendy-token", "delete_record", ARGS, {
+      capabilities: FORM,
+    });
+    expect(text).toContain("input_required");
+    expect(text).toContain(CANARY);
+    expect(deletes).toEqual([]);
+    expect(theLine()).toMatchObject({
+      tool: "delete_record",
+      id: GUID,
+      outcome: "input-required",
+    });
+    expect(theLine().records).toBeUndefined();
+    expect(JSON.stringify(lines)).not.toContain(CANARY);
+  });
+
+  it("logs the accepted retry as ok, and deletes", async () => {
+    answer = anEmail;
+    await call("wendy-token", "delete_record", ARGS, {
+      capabilities: FORM,
+      inputResponses: { confirm: { action: "accept" } },
+    });
+    expect(deletes).toEqual([`/emails(${GUID})`]);
+    expect(theLine()).toMatchObject({ outcome: "ok", records: 0 });
+  });
+
+  it.each([
+    ["decline", "declined"],
+    ["cancel", "cancelled"],
+  ])("logs a %s as %s, and deletes nothing", async (action, outcome) => {
+    answer = anEmail;
+    const { text } = await call("wendy-token", "delete_record", ARGS, {
+      capabilities: FORM,
+      inputResponses: { confirm: { action } },
+    });
+    expect(text).toContain("isError");
+    expect(deletes).toEqual([]);
+    // The one request is the entity-set check; the target is not read again.
+    expect(theLine()).toMatchObject({ outcome, dataverseRequests: 1 });
+  });
+
+  // The entity-set check (ADR-0002 §4) runs on every round, not only on the
+  // one that reads the target to ask.
+  it.each([
+    [
+      "an accept sent with the first call",
+      FORM,
+      { confirm: { action: "accept" } },
+    ],
+    ["a client without elicitation", undefined, undefined],
+  ])(
+    "refuses an unknown entity set on %s",
+    async (_, capabilities, inputResponses) => {
+      answer = (request) =>
+        request.url.includes("/EntityDefinitions?")
+          ? json({ value: [] })
+          : anEmail(request);
+      await call("wendy-token", "delete_record", ARGS, {
+        ...(capabilities && { capabilities }),
+        ...(inputResponses && { inputResponses }),
+      });
+      expect(deletes).toEqual([]);
+      expect(theLine()).toMatchObject({
+        outcome: "refused",
+        check: "unknown-entity-set",
+      });
+    },
+  );
 });
 
 describe("a tool the role does not have", () => {

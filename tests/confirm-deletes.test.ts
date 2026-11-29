@@ -1,0 +1,407 @@
+import { Client } from "@modelcontextprotocol/client";
+import {
+  type ClientCapabilities,
+  InMemoryTransport,
+  McpServer,
+} from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { describe, expect, it, vi } from "vitest";
+import type { DataverseClient } from "../src/client.js";
+import { registerAllTools } from "../src/tools/all.js";
+import { registerDataWriteTools } from "../src/tools/data-write.js";
+import { NO_PERMISSIONS } from "../src/tools/permissions.js";
+import { supportsFormElicitation } from "../src/tools/shared/confirm.js";
+import { GUID, notFound, stdio } from "./helpers.js";
+
+// Deletes ask the user first (#204), on both protocol eras, through a real
+// SDK client and server wired the way src/index.ts wires them.
+
+type Era = "2025-11-25" | "2026-07-28";
+type Answer = "accept" | "decline" | "cancel";
+
+/** A Dataverse that knows one record, column, key and option. */
+function fakeDataverse(missing?: RegExp) {
+  const writes: string[] = [];
+  const reads: string[] = [];
+  const get = vi.fn(async (path: string) => {
+    reads.push(path);
+    if (missing?.test(decodeURIComponent(path))) throw notFound();
+    if (path.startsWith("/EntityDefinitions?")) {
+      return {
+        value: [
+          {
+            EntitySetName: "leads",
+            LogicalName: "lead",
+            PrimaryIdAttribute: "leadid",
+            PrimaryNameAttribute: "fullname",
+          },
+        ],
+      };
+    }
+    if (path.startsWith(`/leads(${GUID})`)) return { fullname: "Test Lead" };
+    if (path.includes("/Attributes(")) {
+      return { DisplayName: { UserLocalizedLabel: { Label: "Score" } } };
+    }
+    if (path.includes("/Keys(")) return { KeyAttributes: ["new_code"] };
+    if (path.startsWith("/GlobalOptionSetDefinitions(")) {
+      return {
+        Name: "new_colors",
+        IsGlobal: true,
+        Options: [
+          { Value: 1, Label: { UserLocalizedLabel: { Label: "Red" } } },
+        ],
+      };
+    }
+    throw new Error(`unexpected GET ${path}`);
+  });
+  const client = {
+    get,
+    delete: vi.fn(async (path: string) => {
+      writes.push(`DELETE ${path}`);
+      return {};
+    }),
+    post: vi.fn(async (path: string) => {
+      writes.push(`POST ${path}`);
+      return {};
+    }),
+  } as unknown as DataverseClient;
+  return { client, writes, reads };
+}
+
+interface Case {
+  tool: string;
+  args: Record<string, unknown>;
+  /** What the form says, per #204 Decision 3. */
+  message: string;
+  write: string;
+  /** A read that 404s makes the target missing. */
+  missing: RegExp;
+}
+
+const CASES: Case[] = [
+  {
+    tool: "delete_record",
+    args: { entity_set: "leads", id: GUID },
+    message: `Delete the record "Test Lead" (${GUID}) from the table lead?`,
+    write: `DELETE /leads(${GUID})`,
+    missing: /^\/leads\(/,
+  },
+  {
+    tool: "delete_attribute",
+    args: { entity_logical_name: "lead", attribute_logical_name: "new_score" },
+    message: `Delete the column new_score ("Score") from the table lead?`,
+    write:
+      "DELETE /EntityDefinitions(LogicalName='lead')/Attributes(LogicalName='new_score')",
+    missing: /\/Attributes\(/,
+  },
+  {
+    tool: "delete_entity_key",
+    args: { entity_logical_name: "lead", key_logical_name: "new_codekey" },
+    message:
+      "Delete the alternate key new_codekey (columns new_code) from the table lead?",
+    write:
+      "DELETE /EntityDefinitions(LogicalName='lead')/Keys(LogicalName='new_codekey')",
+    missing: /\/Keys\(/,
+  },
+  {
+    tool: "delete_picklist_option",
+    args: { option_set_name: "new_colors", value: 1 },
+    message:
+      'Delete the option 1 ("Red") from the Global OptionSet new_colors?',
+    write: "POST /DeleteOptionValue",
+    missing: /^\/GlobalOptionSetDefinitions\(/,
+  },
+];
+
+const FORM: ClientCapabilities = { elicitation: { form: {} } };
+
+async function connect(options: {
+  era: Era;
+  client: DataverseClient;
+  capabilities?: ClientCapabilities;
+  answer?: Answer;
+  allowDelete?: boolean;
+  /** Called when the client is asked, before it answers. */
+  onAsk?: (message: string) => void;
+}) {
+  const { era, client, capabilities = {}, answer = "accept" } = options;
+  const factory = () => {
+    const server = new McpServer({ name: "test", version: "0.0.0" });
+    registerAllTools(server, {
+      client,
+      ...stdio(options.allowDelete ?? true),
+      legacyClientCapabilities: () => server.server.getClientCapabilities(),
+    });
+    return server;
+  };
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  const mcpClient = new Client(
+    { name: "test-client", version: "0.0.0" },
+    {
+      capabilities,
+      versionNegotiation: {
+        mode: era === "2025-11-25" ? "legacy" : { pin: era },
+      },
+    },
+  );
+  const asked: string[] = [];
+  if (capabilities.elicitation) {
+    mcpClient.setRequestHandler("elicitation/create", async (request) => {
+      const { message } = request.params as { message: string };
+      asked.push(message);
+      options.onAsk?.(message);
+      return { action: answer };
+    });
+  }
+  serveStdio(factory, { transport: serverTransport });
+  await mcpClient.connect(clientTransport);
+  return { mcpClient, asked };
+}
+
+async function callTool(
+  options: Parameters<typeof connect>[0],
+  tool: string,
+  args: Record<string, unknown>,
+) {
+  const { mcpClient, asked } = await connect(options);
+  try {
+    const result = (await mcpClient.callTool({
+      name: tool,
+      arguments: args,
+    })) as { isError?: boolean; content: { type: string; text: string }[] };
+    return { result, text: result.content[0]?.text ?? "", asked };
+  } finally {
+    await mcpClient.close();
+  }
+}
+
+describe.each(CASES)("$tool on 2026-07-28", (c) => {
+  const era = "2026-07-28";
+
+  it("asks before deleting, and deletes on accept", async () => {
+    const dv = fakeDataverse();
+    let writesWhenAsked: string[] | undefined;
+    const { result, asked } = await callTool(
+      {
+        era,
+        client: dv.client,
+        capabilities: FORM,
+        onAsk: () => {
+          writesWhenAsked = [...dv.writes];
+        },
+      },
+      c.tool,
+      c.args,
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(c.message);
+    expect(writesWhenAsked).toEqual([]);
+    expect(result.isError).toBeFalsy();
+    expect(dv.writes).toEqual([c.write]);
+  });
+
+  it.each([
+    ["decline", "the user declined"],
+    ["cancel", "the user dismissed the confirmation"],
+  ] as const)("deletes nothing on %s and says so", async (answer, says) => {
+    const dv = fakeDataverse();
+    const { result, text } = await callTool(
+      { era, client: dv.client, capabilities: FORM, answer },
+      c.tool,
+      c.args,
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toContain(says);
+    expect(dv.writes).toEqual([]);
+  });
+
+  it("deletes without asking or reading in a client without elicitation", async () => {
+    const dv = fakeDataverse();
+    const { result, asked } = await callTool(
+      { era, client: dv.client },
+      c.tool,
+      c.args,
+    );
+    expect(asked).toEqual([]);
+    expect(result.isError).toBeFalsy();
+    expect(dv.reads).toEqual([]);
+    expect(dv.writes).toEqual([c.write]);
+  });
+
+  it("asks nothing when deleting is not permitted", async () => {
+    const dv = fakeDataverse();
+    const { result, text, asked } = await callTool(
+      { era, client: dv.client, capabilities: FORM, allowDelete: false },
+      c.tool,
+      c.args,
+    );
+    expect(asked).toEqual([]);
+    expect(result.isError).toBe(true);
+    expect(text).toContain("DATAVERSE_ALLOW_DELETE");
+    expect(dv.writes).toEqual([]);
+  });
+
+  it("fails before asking when the target does not exist", async () => {
+    const dv = fakeDataverse(c.missing);
+    const { result, asked } = await callTool(
+      { era, client: dv.client, capabilities: FORM },
+      c.tool,
+      c.args,
+    );
+    expect(asked).toEqual([]);
+    expect(result.isError).toBe(true);
+    expect(dv.writes).toEqual([]);
+  });
+});
+
+describe("delete_record on 2026-07-28, permissions and targets", () => {
+  // The server's allowlist: the stdio package allows all or nothing.
+  it("refuses an entity set outside the allowlist before asking", async () => {
+    const dv = fakeDataverse();
+    const server = new McpServer({ name: "test", version: "0.0.0" });
+    registerDataWriteTools(server, {
+      client: dv.client,
+      permissions: { ...NO_PERMISSIONS, delete: ["tasks"] },
+    });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client(
+      { name: "test-client", version: "0.0.0" },
+      {
+        capabilities: FORM,
+        versionNegotiation: { mode: { pin: "2026-07-28" } },
+      },
+    );
+    const asked: string[] = [];
+    mcpClient.setRequestHandler("elicitation/create", async () => {
+      asked.push("asked");
+      return { action: "accept" };
+    });
+    serveStdio(() => server, { transport: serverTransport });
+    await mcpClient.connect(clientTransport);
+    const result = (await mcpClient.callTool({
+      name: "delete_record",
+      arguments: { entity_set: "leads", id: GUID },
+    })) as { isError?: boolean; content: { text: string }[] };
+    await mcpClient.close();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("Not permitted");
+    expect(asked).toEqual([]);
+    expect(dv.reads).toEqual([]);
+    expect(dv.writes).toEqual([]);
+  });
+
+  it("fails before asking when the table does not exist", async () => {
+    const dv = fakeDataverse();
+    const { result, asked } = await callTool(
+      { era: "2026-07-28", client: dv.client, capabilities: FORM },
+      "delete_record",
+      { entity_set: "nosuchthings", id: GUID },
+    );
+    expect(result.isError).toBe(true);
+    expect(asked).toEqual([]);
+    expect(dv.writes).toEqual([]);
+  });
+
+  it("names a record without a primary name by its id", async () => {
+    const dv = fakeDataverse();
+    dv.client.get = vi.fn(async (path: string) =>
+      path.startsWith("/EntityDefinitions?")
+        ? {
+            value: [
+              {
+                EntitySetName: "leads",
+                LogicalName: "lead",
+                PrimaryIdAttribute: "leadid",
+                PrimaryNameAttribute: null,
+              },
+            ],
+          }
+        : { leadid: GUID },
+    );
+    const { asked } = await callTool(
+      { era: "2026-07-28", client: dv.client, capabilities: FORM },
+      "delete_record",
+      { entity_set: "leads", id: GUID },
+    );
+    expect(asked[0]).toContain(
+      `Delete the record ${GUID}, which has no primary name, from the table lead?`,
+    );
+    expect(dv.client.get).toHaveBeenCalledWith(
+      `/leads(${GUID})?$select=leadid`,
+    );
+  });
+});
+
+describe("delete_picklist_option's target", () => {
+  it("fails before asking when the option set has no such value", async () => {
+    const dv = fakeDataverse();
+    const { result, text, asked } = await callTool(
+      { era: "2026-07-28", client: dv.client, capabilities: FORM },
+      "delete_picklist_option",
+      { option_set_name: "new_colors", value: 99 },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toContain("Option 99 not found");
+    expect(asked).toEqual([]);
+    expect(dv.writes).toEqual([]);
+  });
+});
+
+// The SDK's legacy shim sends elicitation/create and calls the handler again.
+describe("delete_record on 2025-11-25", () => {
+  const era = "2025-11-25";
+
+  it("asks through elicitation/create and deletes on accept", async () => {
+    const dv = fakeDataverse();
+    const { result, asked } = await callTool(
+      { era, client: dv.client, capabilities: FORM },
+      "delete_record",
+      { entity_set: "leads", id: GUID },
+    );
+    expect(asked[0]).toContain(CASES[0]!.message);
+    expect(result.isError).toBeFalsy();
+    expect(dv.writes).toEqual([`DELETE /leads(${GUID})`]);
+  });
+
+  it("deletes nothing on decline and says so", async () => {
+    const dv = fakeDataverse();
+    const { result, text } = await callTool(
+      { era, client: dv.client, capabilities: FORM, answer: "decline" },
+      "delete_record",
+      { entity_set: "leads", id: GUID },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toContain("the user declined");
+    expect(dv.writes).toEqual([]);
+  });
+
+  it("deletes without asking in a client without elicitation", async () => {
+    const dv = fakeDataverse();
+    const { result, asked } = await callTool(
+      { era, client: dv.client },
+      "delete_record",
+      { entity_set: "leads", id: GUID },
+    );
+    expect(asked).toEqual([]);
+    expect(result.isError).toBeFalsy();
+    expect(dv.writes).toEqual([`DELETE /leads(${GUID})`]);
+  });
+});
+
+describe("supportsFormElicitation", () => {
+  // The SDK's rule (missingClientCapabilities): a bare elicitation implies form.
+  it.each([
+    [undefined, false],
+    [{}, false],
+    [{ elicitation: {} }, true],
+    [{ elicitation: { form: {} } }, true],
+    [{ elicitation: { form: {}, url: {} } }, true],
+    [{ elicitation: { url: {} } }, false],
+  ])("%j -> %s", (capabilities, expected) => {
+    expect(
+      supportsFormElicitation(capabilities as ClientCapabilities | undefined),
+    ).toBe(expected);
+  });
+});

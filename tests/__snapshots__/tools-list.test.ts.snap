@@ -1515,7 +1515,7 @@ exports[`tools/list > matches the snapshot with deletes enabled 1`] = `
     "name": "create_relationship",
   },
   {
-    "description": "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Confirm with the user before calling. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
+    "description": "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Before deleting, the server asks the user to confirm, naming the column and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the column is deleted at once, so confirm with the user before calling there. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1537,7 +1537,7 @@ exports[`tools/list > matches the snapshot with deletes enabled 1`] = `
     "name": "delete_attribute",
   },
   {
-    "description": "Permanently delete an alternate key from a table: its unique index is dropped, so upserts by this key stop working, while the key's columns and their data stay. Returns a confirmation text; a key that does not exist is an error. list_entity_keys shows the table's keys.",
+    "description": "Permanently delete an alternate key from a table: its unique index is dropped, so upserts by this key stop working, while the key's columns and their data stay. Before deleting, the server asks the user to confirm, naming the key and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the key is deleted at once. Returns a confirmation text; a key that does not exist is an error. list_entity_keys shows the table's keys.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1559,7 +1559,7 @@ exports[`tools/list > matches the snapshot with deletes enabled 1`] = `
     "name": "delete_entity_key",
   },
   {
-    "description": "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number — warn the user before deleting.",
+    "description": "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once, so warn the user before calling there.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1594,7 +1594,7 @@ exports[`tools/list > matches the snapshot with deletes enabled 1`] = `
     "name": "delete_picklist_option",
   },
   {
-    "description": "Permanently delete a record by its GUID; Dataverse may also delete or detach related records, as the relationships' cascade rules say. A record that does not exist is a 404 error. Returns a confirmation text.",
+    "description": "Permanently delete a record by its GUID; Dataverse may also delete or detach related records, as the relationships' cascade rules say. A record that does not exist is a 404 error. Before deleting, the server asks the user to confirm, naming the table, the record id and its primary name; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the record is deleted at once. Returns a confirmation text.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

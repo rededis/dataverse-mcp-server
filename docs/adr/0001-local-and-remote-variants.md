@@ -550,6 +550,15 @@ line is built:
   read holds its share until its HTTP response has been written out or
   cancelled, not until its handler returns: the result stays in memory
   until then.
+- _Added 2026-11-29 (#204)._ `delete_record` asks the user to confirm
+  through elicitation, so one delete is two calls: the asking round, then
+  the client's retry with the answer. The asking round is
+  `input-required`, with no result fields: nothing was deleted. The retry
+  is `ok` when the user accepted, `declined` when they declined and
+  `cancelled` when they dismissed the question; the last two sent no
+  delete. A client without elicitation is not asked, and its call logs as
+  before. The question names the record's primary name, which no line
+  logs.
 - No line is dropped. On SIGTERM the server stops accepting, waits for the
   requests and tool calls still running, then for stdout to take every line,
   and only then exits. If stdout's reader goes away, the server keeps

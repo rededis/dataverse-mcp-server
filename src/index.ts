@@ -75,6 +75,9 @@ function chooseTools(): (server: McpServer) => void {
   return (server) =>
     registerAllTools(server, {
       client,
+      // Deprecated for the 2026-07-28 era, whose requests carry their own;
+      // on a 2025-era connection it is where initialize's capabilities live.
+      legacyClientCapabilities: () => server.server.getClientCapabilities(),
       entityPrefix,
       solutionName,
       pageSize,

@@ -22,7 +22,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 | `get_record` | Get a single record by ID |
 | `create_record` | Create a record |
 | `update_record` | Update a record |
-| `delete_record` | Delete a record (disabled by default, see [Safety](#safety)) |
+| `delete_record` | Delete a record, after the user confirms (disabled by default, see [Safety](#safety)) |
 | `list_record_documents` | List the files in a record's SharePoint folder, as its Documents tab shows them: name, path, type, size, modified date and by whom, URL. Needs a [one-time admin setup](#reading-record-documents-from-sharepoint) |
 | `download_record_document` | Get one file from a record's SharePoint folder by its path, without its content passing through the tool's result. Off unless enabled; needs a read-only Microsoft Graph permission ([setup](#downloading-record-documents)) |
 
@@ -34,12 +34,12 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 | `create_entity` | Create a new table with attributes |
 | `add_attribute` | Add a column to an existing table (Choice columns can bind to a Global OptionSet) |
 | `update_attribute` | Update column metadata (display name, required level, bounds, …) |
-| `delete_attribute` | Delete a column (disabled by default, see [Safety](#safety)) |
+| `delete_attribute` | Delete a column, after the user confirms (disabled by default, see [Safety](#safety)) |
 | `get_attribute_dependencies` | List CRM components (forms, views, workflows, …) that reference a column — use after `delete_attribute` fails with 0x8004f01f |
 | `create_relationship` | Create relationships between tables (1:N, N:N) |
 | `list_entity_keys` | List alternate keys on a table (returns `key_attributes`, `entity_key_index_status`, …) |
 | `add_entity_key` | Create an alternate key (single or composite) — enables race-safe keyed-PATCH upserts |
-| `delete_entity_key` | Delete an alternate key and its supporting unique index (disabled by default, see [Safety](#safety)) |
+| `delete_entity_key` | Delete an alternate key and its supporting unique index, after the user confirms (disabled by default, see [Safety](#safety)) |
 
 > Dataverse does **not** allow changing a column's logical name or type. To "rename" or change type: create a new column, migrate data via `update_record`, then `delete_attribute` on the old one.
 
@@ -69,7 +69,7 @@ Verify the result with `get_picklist_options`: a bound column reports `is_global
 | `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]` |
 | `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`) |
 | `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`) |
-| `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`) |
+| `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`), after the user confirms (disabled by default, see [Safety](#safety)) |
 
 Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a column) or `option_set_name` (a Global OptionSet) — the two modes are mutually exclusive. Write operations require Customizer or System Administrator role on the connected service principal. Deleting an option does **not** update existing records that hold its numeric value — they are left with an orphan integer.
 
@@ -280,6 +280,8 @@ Destructive operations are **disabled by default** to prevent accidental data lo
 - `delete_entity_key` — drops an alternate key and its supporting unique index; any keyed-PATCH upsert flows relying on it stop working
 
 When the flag is off, each tool registers as a stub that returns an instructional error instead of performing the delete. To enable, add `DATAVERSE_ALLOW_DELETE=true` to your `.env` file and restart the MCP server.
+
+When deleting is allowed, each of the four tools asks the user to confirm before it deletes, if the client supports elicitation. The question names what goes: the table, record id and primary name of a record; the column or key and its table; the option's value and label. Declining or dismissing the question deletes nothing, and the agent gets an error that says which. A client without elicitation is not asked: the delete runs at once, with the flag as the only guard. On the HTTP server, `delete_record` asks the same way, after the role's `delete` list allows the entity set. Headless Claude Code (`claude -p`) dismisses every question without showing it, so it cannot delete with these tools.
 
 ## License
 
