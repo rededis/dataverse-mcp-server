@@ -112,8 +112,7 @@ type Scan = "git" | "stdin" | "both" | "none";
 // Built once: the wrappers and the stub do not depend on the test.
 let sandbox: string;
 let toolsDir: string;
-// For bash, the tools without it.
-const toolsWithout: Partial<Record<Required, string>> = {};
+let toolsWithoutBashDir: string;
 let stubDir: string;
 // Built for each test: the repositories and the stub's record.
 let tmp: string;
@@ -145,7 +144,7 @@ function git(
   const path =
     missing === "betterleaks"
       ? [toolsDir]
-      : [stubDir, (missing && toolsWithout[missing]) || toolsDir];
+      : [stubDir, missing === "bash" ? toolsWithoutBashDir : toolsDir];
   const result = spawnSync(join(toolsDir, "git"), args, {
     cwd,
     env: {
@@ -246,19 +245,13 @@ beforeAll(() => {
   sandbox = mkdtempSync(join(tmpdir(), "dataverse-mcp-pre-push-tools-"));
   toolsDir = join(sandbox, "tools");
   stubDir = join(sandbox, "bin");
-  for (const dir of [toolsDir, stubDir]) mkdirSync(dir);
-  for (const without of ["bash"] as const) {
-    const dir = join(sandbox, `tools-without-${without}`);
-    mkdirSync(dir);
-    toolsWithout[without] = dir;
-  }
+  toolsWithoutBashDir = join(sandbox, "tools-without-bash");
+  for (const dir of [toolsDir, toolsWithoutBashDir, stubDir]) mkdirSync(dir);
   for (const tool of TOOLS) {
     const wrapper = `#!/bin/sh\nexec "${locate(tool)}" "$@"\n`;
     writeFileSync(join(toolsDir, tool), wrapper, { mode: 0o755 });
-    for (const [without, dir] of Object.entries(toolsWithout)) {
-      if (tool !== without) {
-        writeFileSync(join(dir, tool), wrapper, { mode: 0o755 });
-      }
+    if (tool !== "bash") {
+      writeFileSync(join(toolsWithoutBashDir, tool), wrapper, { mode: 0o755 });
     }
   }
   writeFileSync(join(stubDir, "betterleaks"), STUB, { mode: 0o755 });
