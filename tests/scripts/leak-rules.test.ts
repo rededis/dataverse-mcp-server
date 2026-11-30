@@ -120,12 +120,18 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
       expect(status).toBe(0);
     });
 
-    it("flags a high-entropy GUID in any case, by file, line and commit only", () => {
+    it("flags a high-entropy GUID in any case and next to any letter, by file, line and commit only", () => {
       const lower = commitFile("lower.txt", `id: ${REAL_LOOKING}`, "lower");
       const upper = commitFile(
         "upper.txt",
         `x\nid: ${REAL_LOOKING.toUpperCase()}`,
         "upper",
+      );
+      // Next to a letter or `_`, where \b would not match.
+      const joined = commitFile(
+        "joined.txt",
+        `attr_${REAL_LOOKING}.json\nkey${REAL_LOOKING}x`,
+        "joined",
       );
 
       const { status, output } = scan("");
@@ -137,6 +143,11 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
       expect(output).toContain(
         `scan-commits: guid in upper.txt:2, commit ${upper}`,
       );
+      for (const line of [1, 2]) {
+        expect(output).toContain(
+          `scan-commits: guid in joined.txt:${line}, commit ${joined}`,
+        );
+      }
       expect(output.toLowerCase()).not.toContain(REAL_LOOKING);
       expect(output).toContain("the term rule is left out");
     });
@@ -153,7 +164,8 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
         `subject\n\nbody with ${TERM}`,
       );
 
-      const { status, output } = scan(`# a comment\n\n${TERM}\n`);
+      // Indented in the list: the blanks around a term are not part of it.
+      const { status, output } = scan(`# a comment\n\n  ${TERM}  \n`);
 
       expect(status).not.toBe(0);
       expect(output).toContain(

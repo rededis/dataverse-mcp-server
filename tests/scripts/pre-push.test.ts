@@ -433,7 +433,7 @@ describe.skipIf(process.platform === "win32")(
     });
 
     it("builds the term rule from the list in the git directory", () => {
-      writeTerms("# a comment\n\n  # another\nzorblax\r\nqux[0-9]+  \n");
+      writeTerms("# a comment\n\n  # another\nzorblax\r\n  qux[0-9]+  \n");
       commit("first");
 
       const push = git(["push", "origin", "main"]);

@@ -132,11 +132,12 @@ fi
 
 # The rules file, and the term rule after it when there are terms. One term
 # or regex per line, matched case-insensitively; blank lines and lines
-# starting with # are skipped, as is a trailing carriage return or blank.
+# starting with # are skipped, as are blanks and a carriage return around a
+# term.
 cp .betterleaks.toml "$tmp/rules.toml"
 rules=(--enable-rule guid)
 terms=$(printf '%s\n' "${PRIVATE_TERMS-}" |
-  sed -e 's/[[:space:]]*$//' -e '/^[[:space:]]*$/d' -e '/^[[:space:]]*#/d' |
+  sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' -e '/^#/d' |
   sed -e 's/^/(?:/' -e 's/$/)/' | paste -sd '|' -)
 if [ -n "$terms" ]; then
   {
