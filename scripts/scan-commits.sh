@@ -88,15 +88,16 @@ scan=("$betterleaks" --config "$tmp/rules.toml" "${rules[@]}" --redact --no-bann
 
 # Exit 3 is a finding, any other failure an error. A finding is printed from
 # the report by the fields named here only: the report also holds the
-# matched line and the commit message.
+# matched line and the commit message. Betterleaks' own output is not
+# printed at all: an error in a term's regex quotes the whole rule.
 failed() {
-  echo "scan-commits: the GUID and term scan could not run (exit $1)." >&2
+  echo "scan-commits: the GUID and term scan could not run (exit $1); a term in the list may not be a valid regex." >&2
   status=1
 }
 
 result=0
 "${scan[@]}" --report-path "$tmp/diffs.json" \
-  git . --log-opts="--diff-merges=first-parent $*" || result=$?
+  git . --log-opts="--diff-merges=first-parent $*" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
   3)
@@ -111,7 +112,7 @@ esac
 # the commit is the one on the last `commit <sha>` line above it.
 git log --format='commit %H%n%B' "$@" >"$tmp/messages.txt"
 result=0
-"${scan[@]}" --report-path "$tmp/messages.json" stdin <"$tmp/messages.txt" || result=$?
+"${scan[@]}" --report-path "$tmp/messages.json" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
   3)

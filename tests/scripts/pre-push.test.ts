@@ -72,7 +72,9 @@ const STUB = `#!/bin/sh
 # its input to $STUB_LOG. Fails the scan named in $STUB_FAILS (git, stdin or
 # both): the host scan with exit 1; the GUID and term scan, the one with a
 # report, with exit 3 and a finding at line $STUB_LINE of commit
-# $STUB_COMMIT. That scan also records the term rule of its config.
+# $STUB_COMMIT. With $STUB_BROKEN set, that scan fails as on an invalid
+# regex: exit 1, quoting the text of the rule. It also records the term rule
+# of its config.
 echo "args: $*" >> "$STUB_LOG"
 scan=git
 report=
@@ -85,6 +87,11 @@ for arg in "$@"; do
   prev=$arg
 done
 if [ -n "$report" ]; then
+  if [ -n "$STUB_BROKEN" ]; then
+    echo "invalid regex ${SECRET}"
+    echo "invalid regex ${SECRET}" >&2
+    exit 1
+  fi
   sed -n '/^id = "private-term"$/,/^regex/s/^regex/term rule: regex/p' "$config" >> "$STUB_LOG"
   case "$STUB_FAILS" in
     "$scan" | both)
@@ -125,11 +132,13 @@ function git(
     missing,
     failingScan = "none",
     findingLine = 1,
+    broken = false,
     cwd = work,
   }: {
     missing?: Required;
     failingScan?: Scan;
     findingLine?: number;
+    broken?: boolean;
     cwd?: string;
   } = {},
 ): { status: number; stdout: string; stderr: string } {
@@ -147,6 +156,7 @@ function git(
       STUB_FAILS: failingScan,
       STUB_LINE: String(findingLine),
       STUB_COMMIT: FINDING_COMMIT,
+      STUB_BROKEN: broken ? "1" : "",
     },
     encoding: "utf8",
   });
@@ -505,6 +515,20 @@ describe.skipIf(process.platform === "win32")(
         `scan-commits: private-term in the message of commit ${sha}, line 3`,
       );
       expect(push.stdout + push.stderr).not.toContain(SECRET);
+    });
+
+    it("prints only its own line when the GUID and term scan cannot run", () => {
+      writeTerms("zorblax(\n");
+      commit("first");
+
+      const push = git(["push", "origin", "main"], { broken: true });
+
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        "scan-commits: the GUID and term scan could not run (exit 1)",
+      );
+      expect(push.stdout + push.stderr).not.toContain(SECRET);
+      expect(remoteBranches()).toEqual([]);
     });
 
     it("scans GUIDs and terms only after the boundary, hosts in every commit", () => {
