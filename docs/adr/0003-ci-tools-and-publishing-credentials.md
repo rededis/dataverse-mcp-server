@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-10
-- **Issue:** #121; amended by #157 (typos), #124 (Betterleaks), #167 (pre-push hook), #156 (publish job) and #197 (lint job)
+- **Issue:** #121; amended by #157 (typos), #124 (Betterleaks), #167 (pre-push hook), #156 (publish job), #197 (lint job) and #231 (GUIDs and private terms)
 - **Relates to:** [ADR-0001](0001-local-and-remote-variants.md) §13 (release lines)
 
 ## Context
@@ -84,6 +84,43 @@ npmjs.com is changed to match.
 After the first release published this way, the package is set to disallow
 tokens and the npm token secrets are removed from the repository.
 
+### 3. The leak scan covers GUIDs and private terms from a boundary
+
+CLAUDE.md keeps real org data out of this public repository. Hosts and
+tenant or client IDs have a shape a rule can match. Real record and
+metadata IDs and the names of tables and records from a real org do not
+(#231). Three decisions cover them:
+
+- **History is not rewritten.** Commits before #231 keep the names and IDs
+  they had, and published npm versions stay as they are. Rewriting main
+  would mean a force push to a public branch and its tags, and indexed
+  copies would remain anyway. `scripts/scan-commits.sh` therefore runs the
+  GUID and term rules only on the commits after `BOUNDARY`, the last main
+  commit before #231. The host and ID rules still read every commit given.
+- **Every GUID but a placeholder is flagged.** Real IDs are too many to
+  list, so the `guid` rule in `.betterleaks.toml` flags any GUID whose hex
+  digits have an entropy of 3.0 or more, the threshold of the tenant and
+  client ID rule. The only exception is Microsoft's public Power Platform
+  app ID, listed by exact value. A test or doc that needs a GUID uses one
+  built from repeated digits (`11111111-1111-1111-1111-111111111111`).
+- **Private terms live outside the repository.** CI reads them from the
+  `PRIVATE_TERMS` secret. The pre-push hook reads them from `private-terms`
+  in the git common directory, which git never commits, so the list also
+  works in a worktree. The format is one term or regex per line, matched
+  case-insensitively, with blank lines and lines starting with `#` skipped.
+  The secret and every developer's file depend on this format, so a change
+  to it means rewriting all of them. Without terms the term rule is left
+  out with a note, and the GUID rule still runs. A pull request from a fork
+  or from Dependabot gets no secrets, so its terms are first checked on the
+  push to main after the merge.
+
+Both scans print a finding as its rule, file, line and commit only, through
+Betterleaks report templates, and none of Betterleaks' own output. With
+`--verbose`, Betterleaks prints the matched line and the commit message, and
+an invalid regex in a term makes it quote the whole rule. Either would put
+a term or a real ID into a public log. `tests/scripts/leak-rules.test.ts`
+runs the rules with the pinned binary in the lint job.
+
 ## Consequences
 
 - Updating jactionlint, typos (#157) or Betterleaks (#124) is a manual
@@ -93,6 +130,9 @@ tokens and the npm token secrets are removed from the repository.
   request it, and that job runs npm and the two pinned actions, nothing
   from the repository (#156). Code in the build job can still change the
   tarball before it is packed, and provenance does not show that it did not.
+- Any GUID with real-looking digits fails the lint job and the pre-push
+  hook, also in a test or a doc: placeholders are a rule for every future
+  test (#231).
 - A release from a maintenance branch runs that branch's `release.yml`. Each
   `maint/**` branch that may still release needs the trusted-publishing
   `release.yml` before the token is removed.
