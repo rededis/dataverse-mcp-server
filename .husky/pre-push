@@ -35,9 +35,9 @@ done
 # Nothing to scan, so nothing to warn about either.
 [ -n "$pushed" ] || exit 0
 
-# The scan script is bash and reads Betterleaks reports with jq; a machine
-# without either is treated like one without Betterleaks.
-for tool in betterleaks bash jq; do
+# The scan script is bash; a machine without it is treated like one without
+# Betterleaks.
+for tool in betterleaks bash; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "pre-push: $tool is not on PATH, so the leak scan did not run; CI runs it after the push." >&2
     echo "pre-push: install $tool to have a finding stop the push (Betterleaks: brew install betterleaks, or the release binary)." >&2

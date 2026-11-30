@@ -37,7 +37,6 @@ const TOOLS = [
   "sh",
   "bash",
   "cat",
-  "jq",
   "mktemp",
   "cp",
   "sed",
@@ -48,7 +47,7 @@ const TOOLS = [
 ];
 
 // The tools the hook checks for before it scans.
-const REQUIRED = ["betterleaks", "bash", "jq"] as const;
+const REQUIRED = ["betterleaks", "bash"] as const;
 type Required = (typeof REQUIRED)[number];
 
 /** The absolute path of a command on this process's PATH. */
@@ -60,8 +59,8 @@ function locate(command: string): string {
   throw new Error(`${command} is not on PATH`);
 }
 
-// What a finding in the stub's report holds besides the fields the script
-// prints. It must never reach the output.
+// What the stub prints besides the report, as Betterleaks prints the rule
+// or the matched line. It must never reach the output.
 const SECRET = "LEAKED-TEXT";
 
 // The commit of a finding in a diff, as the stub reports it.
@@ -72,17 +71,20 @@ const STUB = `#!/bin/sh
 # its input to $STUB_LOG. Fails the scan named in $STUB_FAILS (git, stdin or
 # both): the host scan with exit 1; the GUID and term scan, the one with a
 # report, with exit 3 and a finding at line $STUB_LINE of commit
-# $STUB_COMMIT. With $STUB_BROKEN set, that scan fails as on an invalid
-# regex: exit 1, quoting the text of the rule. It also records the term rule
-# of its config.
+# $STUB_COMMIT, written by the report template, its fields filled in by sed
+# for a single finding. With $STUB_BROKEN set, that scan fails as on an
+# invalid regex: exit 1, quoting the text of the rule. It also records the
+# term rule of its config.
 echo "args: $*" >> "$STUB_LOG"
 scan=git
 report=
+template=
 config=
 prev=
 for arg in "$@"; do
   [ "$arg" = stdin ] && scan=stdin && cat >> "$STUB_LOG"
   [ "$prev" = --report-path ] && report=$arg
+  [ "$prev" = --report-template ] && template=$arg
   [ "$prev" = --config ] && config=$arg
   prev=$arg
 done
@@ -95,10 +97,15 @@ if [ -n "$report" ]; then
   sed -n '/^id = "private-term"$/,/^regex/s/^regex/term rule: regex/p' "$config" >> "$STUB_LOG"
   case "$STUB_FAILS" in
     "$scan" | both)
-      printf '[{"RuleID":"private-term","File":"f.txt","StartLine":%s,"Commit":"%s","Line":"${SECRET}","Match":"${SECRET}","Secret":"${SECRET}","Message":"${SECRET}"}]' "$STUB_LINE" "$STUB_COMMIT" > "$report"
+      echo "${SECRET}"
+      echo "${SECRET}" >&2
+      sed -e 's/{{ range \\. }}//' -e 's/{{ end }}//' \\
+        -e 's/{{ \\.RuleID }}/private-term/' -e 's/{{ \\.File }}/f.txt/' \\
+        -e "s/{{ \\.StartLine }}/$STUB_LINE/" -e "s/{{ \\.Commit }}/$STUB_COMMIT/" \\
+        "$template" > "$report"
       exit 3 ;;
   esac
-  echo '[]' > "$report"
+  : > "$report"
   exit 0
 fi
 case "$STUB_FAILS" in
@@ -112,7 +119,7 @@ type Scan = "git" | "stdin" | "both" | "none";
 // Built once: the wrappers and the stub do not depend on the test.
 let sandbox: string;
 let toolsDir: string;
-// For bash and jq, the tools without it.
+// For bash, the tools without it.
 const toolsWithout: Partial<Record<Required, string>> = {};
 let stubDir: string;
 // Built for each test: the repositories and the stub's record.
@@ -247,7 +254,7 @@ beforeAll(() => {
   toolsDir = join(sandbox, "tools");
   stubDir = join(sandbox, "bin");
   for (const dir of [toolsDir, stubDir]) mkdirSync(dir);
-  for (const without of ["bash", "jq"] as const) {
+  for (const without of ["bash"] as const) {
     const dir = join(sandbox, `tools-without-${without}`);
     mkdirSync(dir);
     toolsWithout[without] = dir;

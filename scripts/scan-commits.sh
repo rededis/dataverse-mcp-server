@@ -88,25 +88,34 @@ else
 fi
 
 term_scan=("$betterleaks" --config "$tmp/rules.toml" "${rules[@]}" --redact --no-banner
-  --exit-code 3 --report-format json)
+  --exit-code 3 --report-format template)
 
 # Exit 3 is a finding, any other failure an error. A finding is printed from
-# the report by the fields named here only: the report also holds the
-# matched line and the commit message. Betterleaks' own output is not
-# printed at all: an error in a term's regex quotes the whole rule.
+# a report built by the templates below, from the fields they name only: a
+# finding also holds the matched line and the commit message. Betterleaks'
+# own output is not printed at all: an error in a term's regex quotes the
+# whole rule.
+cat >"$tmp/diffs.tmpl" <<'EOF'
+{{ range . }}scan-commits: {{ .RuleID }} in {{ .File }}:{{ .StartLine }}, commit {{ .Commit }}
+{{ end }}
+EOF
+cat >"$tmp/messages.tmpl" <<'EOF'
+{{ range . }}{{ .RuleID }} {{ .StartLine }}
+{{ end }}
+EOF
+
 scan_error() {
   echo "scan-commits: the GUID and term scan could not run (exit $1); a term in the list may not be a valid regex." >&2
   status=1
 }
 
 result=0
-"${term_scan[@]}" --report-path "$tmp/diffs.json" \
+"${term_scan[@]}" --report-template "$tmp/diffs.tmpl" --report-path "$tmp/diffs.txt" \
   git . --log-opts="--diff-merges=first-parent $*" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
   3)
-    jq -r '.[] | "scan-commits: \(.RuleID) in \(.File):\(.StartLine), commit \(.Commit)"' \
-      "$tmp/diffs.json" >&2
+    grep . "$tmp/diffs.txt" >&2
     status=1
     ;;
   *) scan_error "$result" ;;
@@ -116,11 +125,11 @@ esac
 # the commit is the one on the last `commit <sha>` line above it.
 git log --format="$MESSAGES" "$@" >"$tmp/messages.txt"
 result=0
-"${term_scan[@]}" --report-path "$tmp/messages.json" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
+"${term_scan[@]}" --report-template "$tmp/messages.tmpl" --report-path "$tmp/messages.found" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
   3)
-    jq -r '.[] | "\(.RuleID) \(.StartLine)"' "$tmp/messages.json" |
+    grep . "$tmp/messages.found" |
       while read -r rule line; do
         awk -v rule="$rule" -v n="$line" '
           /^commit [0-9a-f]+$/ && length($2) == 40 { sha = $2; start = NR }
