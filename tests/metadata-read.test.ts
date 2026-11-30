@@ -356,7 +356,7 @@ describe("get_entity_metadata", () => {
     IsCustomAttribute: false,
   };
   const PICKLIST_ATTR = {
-    LogicalName: "fundai_source",
+    LogicalName: "contoso_origin",
     AttributeType: "Picklist",
     IsCustomAttribute: true,
   };
@@ -403,9 +403,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "fundai_source",
+            Name: "contoso_origin",
             IsGlobal: true,
             MetadataId: "8f2c0000-0000-0000-0000-00000000abcd",
             Options: [{ Value: 1 }, { Value: 2 }, { Value: 3 }],
@@ -422,7 +422,7 @@ describe("get_entity_metadata", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed).toHaveLength(1);
     expect(parsed[0].option_set).toEqual({
-      name: "fundai_source",
+      name: "contoso_origin",
       is_global: true,
       metadata_id: "8f2c0000-0000-0000-0000-00000000abcd",
       option_count: 3,
@@ -436,9 +436,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "opportunity_fundai_source",
+            Name: "opportunity_contoso_origin",
             IsGlobal: false,
             MetadataId: "44444444-4444-4444-4444-444444444444",
             Options: [{ Value: 1 }],
@@ -462,9 +462,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "fundai_source",
+            Name: "contoso_origin",
             IsGlobal: true,
             Options: [
               { Value: 1, Label: { UserLocalizedLabel: { Label: "Website" } } },
@@ -489,8 +489,8 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([STRING_ATTR, PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
-          OptionSet: { Name: "fundai_source", IsGlobal: true, Options: [] },
+          LogicalName: "contoso_origin",
+          OptionSet: { Name: "contoso_origin", IsGlobal: true, Options: [] },
         },
       ],
     });
@@ -557,9 +557,9 @@ describe("get_entity_metadata", () => {
           return {
             value: [
               {
-                LogicalName: "fundai_source",
+                LogicalName: "contoso_origin",
                 OptionSet: {
-                  Name: "fundai_source",
+                  Name: "contoso_origin",
                   IsGlobal: true,
                   Options: [{ Value: 1 }],
                 },
@@ -594,7 +594,7 @@ describe("get_entity_metadata", () => {
     // as "not a choice column" — an answer, and the wrong one.
     const server = createMockServer();
     const client = metadataClient([PICKLIST_ATTR], {
-      PicklistAttributeMetadata: [{ LogicalName: "fundai_source" }],
+      PicklistAttributeMetadata: [{ LogicalName: "contoso_origin" }],
     });
     registerAllTools(server, { client, ...stdio() });
 
@@ -608,7 +608,7 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(2);
     expect(result.content[1].text).toContain("INCOMPLETE");
     expect(result.content[1].text).toContain("returned no OptionSet");
-    expect(result.content[1].text).toContain("fundai_source");
+    expect(result.content[1].text).toContain("contoso_origin");
   });
 
   it("emits no warning block when every cast succeeds", async () => {
@@ -717,10 +717,10 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_status",
+            LogicalName: "contoso_stage",
             OptionSet: {
               // A local set carries an auto-generated name derived from the column
-              Name: "fundai_x_fundai_status",
+              Name: "contoso_widget_contoso_stage",
               IsGlobal: false,
               MetadataId: "11111111-1111-1111-1111-111111111111",
               Options: [
@@ -748,8 +748,8 @@ describe("get_picklist_options", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("get_picklist_options")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_status",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
     });
 
     const urls: string[] = client.get.mock.calls.map((c: unknown[]) => c[0]);
@@ -764,12 +764,12 @@ describe("get_picklist_options", () => {
     ]);
     for (const u of urls) {
       expect(u).toContain(
-        "/EntityDefinitions(LogicalName='fundai_x')/Attributes/",
+        "/EntityDefinitions(LogicalName='contoso_widget')/Attributes/",
       );
     }
     const url = urls[0]!;
     const qs = new URLSearchParams(url.slice(url.indexOf("?") + 1));
-    expect(qs.get("$filter")).toBe("LogicalName eq 'fundai_status'");
+    expect(qs.get("$filter")).toBe("LogicalName eq 'contoso_stage'");
     expect(qs.get("$select")).toBe("LogicalName");
     expect(qs.get("$expand")).toBe(
       "OptionSet($select=Name,IsGlobal,MetadataId,Options)",
@@ -778,7 +778,7 @@ describe("get_picklist_options", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed).toEqual({
       option_set: {
-        name: "fundai_x_fundai_status",
+        name: "contoso_widget_contoso_stage",
         is_global: false,
         metadata_id: "11111111-1111-1111-1111-111111111111",
       },
@@ -797,9 +797,9 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_source",
+            LogicalName: "contoso_origin",
             OptionSet: {
-              Name: "fundai_source",
+              Name: "contoso_origin",
               IsGlobal: true,
               MetadataId: "8f2c0000-0000-0000-0000-00000000abcd",
               Options: [
@@ -822,12 +822,12 @@ describe("get_picklist_options", () => {
 
     const result = await server.tools.get("get_picklist_options")!.handler({
       entity_logical_name: "opportunity",
-      attribute_logical_name: "fundai_source",
+      attribute_logical_name: "contoso_origin",
     });
 
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.option_set).toEqual({
-      name: "fundai_source",
+      name: "contoso_origin",
       is_global: true,
       metadata_id: "8f2c0000-0000-0000-0000-00000000abcd",
     });
@@ -936,10 +936,12 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
+        entity_logical_name: "contoso_widget",
         attribute_logical_name: "missing_attr",
       }),
-    ).rejects.toThrow(/Choice attribute not found: fundai_x\.missing_attr/);
+    ).rejects.toThrow(
+      /Choice attribute not found: contoso_widget\.missing_attr/,
+    );
   });
 
   it("throws rather than reporting is_global=false when OptionSet is missing", async () => {
@@ -949,7 +951,7 @@ describe("get_picklist_options", () => {
     const client = {
       get: vi.fn(async (url: string) =>
         url.includes("PicklistAttributeMetadata")
-          ? { value: [{ LogicalName: "fundai_status" }] }
+          ? { value: [{ LogicalName: "contoso_stage" }] }
           : { value: [] },
       ),
     } as any;
@@ -957,10 +959,12 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_status",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_stage",
       }),
-    ).rejects.toThrow(/OptionSet metadata missing for fundai_x\.fundai_status/);
+    ).rejects.toThrow(
+      /OptionSet metadata missing for contoso_widget\.contoso_stage/,
+    );
   });
 
   it("propagates a failing cast instead of reporting the column as not found", async () => {
@@ -979,8 +983,8 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_status",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_stage",
       }),
     ).rejects.toThrow(/503/);
   });
@@ -1041,9 +1045,9 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_status",
+            LogicalName: "contoso_stage",
             OptionSet: {
-              Name: "fundai_x_fundai_status",
+              Name: "contoso_widget_contoso_stage",
               IsGlobal: false,
               Options: [{ Value: 42, Label: { LocalizedLabels: [] } }],
             },
@@ -1054,8 +1058,8 @@ describe("get_picklist_options", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("get_picklist_options")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_status",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
     });
 
     const parsed = JSON.parse(result.content[0].text);

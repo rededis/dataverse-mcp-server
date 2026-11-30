@@ -176,7 +176,7 @@ describe("buildAttributeBody", () => {
   });
 
   describe("global OptionSet binding", () => {
-    const GUID = "ea6ab542-9c2e-f111-88b3-00224805d253";
+    const GUID = "77777777-7777-7777-7777-777777777777";
 
     it("binds via the GlobalOptionSet navigation property, not an inline OptionSet", () => {
       const body = buildAttributeBody(
@@ -370,13 +370,13 @@ describe("buildAttributeBody", () => {
 });
 
 describe("add_attribute / create_entity global OptionSet resolution", () => {
-  const GUID = "ea6ab542-9c2e-f111-88b3-00224805d253";
+  const GUID = "77777777-7777-7777-7777-777777777777";
 
   const boundAttribute = {
-    logical_name: "fundai_source",
+    logical_name: "contoso_origin",
     type: "Picklist" as const,
     display_name: "Source",
-    global_option_set: "fundai_sourceset",
+    global_option_set: "contoso_originset",
   };
 
   function clientResolving(metadataId: string | null) {
@@ -397,13 +397,13 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("add_attribute")!.handler({
-      entity_logical_name: "fundai_x",
+      entity_logical_name: "contoso_widget",
       attribute: boundAttribute,
     });
 
     const lookupUrl = client.get.mock.calls[0][0] as string;
     expect(lookupUrl).toContain(
-      "/GlobalOptionSetDefinitions(Name='fundai_sourceset')",
+      "/GlobalOptionSetDefinitions(Name='contoso_originset')",
     );
     // Query built the same way as everywhere else in the codebase, so the
     // encoding stays in one place rather than being hand-rolled here
@@ -414,7 +414,7 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
 
     const [postPath, postBody] = client.post.mock.calls[0];
     expect(postPath).toContain(
-      "/EntityDefinitions(LogicalName='fundai_x')/Attributes",
+      "/EntityDefinitions(LogicalName='contoso_widget')/Attributes",
     );
     expect(postBody["GlobalOptionSet@odata.bind"]).toBe(
       `/GlobalOptionSetDefinitions(${GUID})`,
@@ -428,10 +428,10 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
 
     await expect(
       server.tools.get("add_attribute")!.handler({
-        entity_logical_name: "fundai_x",
+        entity_logical_name: "contoso_widget",
         attribute: boundAttribute,
       }),
-    ).rejects.toThrow(/Global OptionSet not found: 'fundai_sourceset'/);
+    ).rejects.toThrow(/Global OptionSet not found: 'contoso_originset'/);
     expect(client.post).not.toHaveBeenCalled();
   });
 
@@ -442,7 +442,7 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
 
     await expect(
       server.tools.get("add_attribute")!.handler({
-        entity_logical_name: "fundai_x",
+        entity_logical_name: "contoso_widget",
         attribute: { ...boundAttribute, options: [{ label: "A", value: 1 }] },
       }),
     ).rejects.toThrow(/mutually exclusive/);
@@ -456,7 +456,7 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
 
     await expect(
       server.tools.get("create_entity")!.handler({
-        logical_name: "fundai_new",
+        logical_name: "contoso_draft",
         display_name: "New",
         display_collection_name: "News",
         attributes: [boundAttribute],
@@ -476,11 +476,11 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
 
     await expect(
       server.tools.get("create_entity")!.handler({
-        logical_name: "fundai_new",
+        logical_name: "contoso_draft",
         display_name: "New",
         display_collection_name: "News",
         attributes: [
-          { logical_name: "fundai_p", type: "Picklist", display_name: "P" },
+          { logical_name: "contoso_pick", type: "Picklist", display_name: "P" },
         ],
       }),
     ).rejects.toThrow(/Picklist attributes require either/);
@@ -497,12 +497,12 @@ describe("add_attribute / create_entity global OptionSet resolution", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("create_entity")!.handler({
-      logical_name: "fundai_new",
+      logical_name: "contoso_draft",
       display_name: "New",
       display_collection_name: "News",
       attributes: [
         boundAttribute,
-        { ...boundAttribute, logical_name: "fundai_source2" },
+        { ...boundAttribute, logical_name: "contoso_origin2" },
       ],
     });
 
@@ -768,9 +768,9 @@ describe("update_attribute", () => {
     "@odata.etag": 'W/"12345"',
     "@odata.type": "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
     MetadataId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-    LogicalName: "fundai_settledat",
-    SchemaName: "Fundai_settledat",
-    EntityLogicalName: "fundai_x",
+    LogicalName: "contoso_closedon",
+    SchemaName: "Contoso_closedon",
+    EntityLogicalName: "contoso_widget",
     MaxLength: 200,
     RequiredLevel: { Value: "ApplicationRequired" },
     IsCustomAttribute: true,
@@ -792,14 +792,14 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_settledat",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_closedon",
       type: "String",
       display_name: "Settled At",
     });
 
     const basePath =
-      "/EntityDefinitions(LogicalName='fundai_x')/Attributes(LogicalName='fundai_settledat')";
+      "/EntityDefinitions(LogicalName='contoso_widget')/Attributes(LogicalName='contoso_closedon')";
     // GET must target the concrete derived-type cast — without it, type-specific
     // fields (MaxLength, Format, …) are missing from the response and would be
     // dropped from the PUT body, breaking the merge.
@@ -832,8 +832,8 @@ describe("update_attribute", () => {
       registerAllTools(server, { client, ...stdio() });
 
       await server.tools.get("update_attribute")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_col",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_column",
         type: userType,
         display_name: "X",
       });
@@ -851,8 +851,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_settledat",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_closedon",
       type: "String",
       display_name: "Settled At",
     });
@@ -870,7 +870,7 @@ describe("update_attribute", () => {
     expect(opts.body.MaxLength).toBe(200);
     expect(opts.body.RequiredLevel).toEqual({ Value: "ApplicationRequired" });
     expect(opts.body.IsCustomAttribute).toBe(true);
-    expect(opts.body.SchemaName).toBe("Fundai_settledat");
+    expect(opts.body.SchemaName).toBe("Contoso_closedon");
     // user-supplied field overrides
     expect(opts.body.DisplayName.LocalizedLabels[0].Label).toBe("Settled At");
   });
@@ -881,8 +881,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_settledat",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_closedon",
       type: "String",
       required: "None",
       max_length: 500,
@@ -899,8 +899,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_settledat",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_closedon",
       type: "String",
       display_name: "Localized",
       merge_labels: true,
@@ -917,8 +917,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_settledat",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_closedon",
       type: "String",
       display_name: "Replaced",
     });
@@ -933,8 +933,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_col",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_column",
       type: "String",
     });
     expect(result.isError).toBe(true);
@@ -949,8 +949,8 @@ describe("update_attribute", () => {
     // base fields + String-specific MaxLength and Format.
     const stringAttr = {
       ...existingAttribute,
-      LogicalName: "fundai_email",
-      SchemaName: "Fundai_email",
+      LogicalName: "contoso_mail",
+      SchemaName: "Contoso_mail",
       "@odata.type": "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
       MaxLength: 500,
       Format: "Email",
@@ -961,8 +961,8 @@ describe("update_attribute", () => {
 
     // User only changes display_name — MaxLength/Format MUST survive.
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_email",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_mail",
       type: "String",
       display_name: "Email",
     });
@@ -982,8 +982,8 @@ describe("update_attribute", () => {
       // Identity fields must match the URL the handler is called with,
       // otherwise the test would pass even if the implementation PUT a body
       // whose identity didn't match (which would be a real bug).
-      LogicalName: "fundai_amount",
-      SchemaName: "Fundai_amount",
+      LogicalName: "contoso_total",
+      SchemaName: "Contoso_total",
       "@odata.type": "#Microsoft.Dynamics.CRM.DecimalAttributeMetadata",
       Precision: 2,
       MinValue: -1000,
@@ -992,8 +992,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_amount",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_total",
       type: "Decimal",
       min_value: 0,
       max_value: 9999,
@@ -1004,8 +1004,8 @@ describe("update_attribute", () => {
     expect(opts.body["@odata.type"]).toBe(
       "Microsoft.Dynamics.CRM.DecimalAttributeMetadata",
     );
-    expect(opts.body.LogicalName).toBe("fundai_amount");
-    expect(opts.body.SchemaName).toBe("Fundai_amount");
+    expect(opts.body.LogicalName).toBe("contoso_total");
+    expect(opts.body.SchemaName).toBe("Contoso_total");
     expect(opts.body.MinValue).toBe(0);
     expect(opts.body.MaxValue).toBe(9999);
     expect(opts.body.Precision).toBe(4);
@@ -1015,8 +1015,8 @@ describe("update_attribute", () => {
     const server = createMockServer();
     const client = mockClient({
       ...existingAttribute,
-      LogicalName: "fundai_effectivedate",
-      SchemaName: "Fundai_effectivedate",
+      LogicalName: "contoso_startdate",
+      SchemaName: "Contoso_startdate",
       "@odata.type": "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
       Format: "DateAndTime",
       DateTimeBehavior: { Value: "UserLocal" },
@@ -1024,8 +1024,8 @@ describe("update_attribute", () => {
     registerAllTools(server, { client, ...stdio() });
 
     await server.tools.get("update_attribute")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_effectivedate",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_startdate",
       type: "DateTime",
       date_format: "DateOnly",
       date_behavior: "DateOnly",
@@ -1043,8 +1043,8 @@ describe("update_attribute", () => {
 
     await expect(
       server.tools.get("update_attribute")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_col",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_column",
         type: "String",
         date_format: "DateOnly",
       }),
@@ -1060,8 +1060,8 @@ describe("update_attribute", () => {
 
     await expect(
       server.tools.get("update_attribute")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_col",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_column",
         type: "DateTime",
         date_format: "DateOnly",
         date_behavior: "UserLocal",
@@ -1082,8 +1082,8 @@ describe("delete_attribute", () => {
     expect(tool.description).toContain("DATAVERSE_ALLOW_DELETE=true");
 
     const result = await tool.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_col",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_column",
     });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("DATAVERSE_ALLOW_DELETE");
@@ -1102,11 +1102,11 @@ describe("delete_attribute", () => {
     expect(tool.description).toContain("DESTROYS");
 
     const result = await tool.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_col",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_column",
     });
     expect(client.delete).toHaveBeenCalledWith(
-      "/EntityDefinitions(LogicalName='fundai_x')/Attributes(LogicalName='fundai_col')",
+      "/EntityDefinitions(LogicalName='contoso_widget')/Attributes(LogicalName='contoso_column')",
     );
     expect(result.content[0].text).toContain("permanently lost");
   });
@@ -1127,7 +1127,7 @@ describe("delete_attribute", () => {
 });
 
 describe("get_attribute_dependencies", () => {
-  const ATTR_META = "be1ee949-dc3f-f111-88b4-6045bd070a95";
+  const ATTR_META = "88888888-8888-8888-8888-888888888888";
   const FORM_A = "11111111-1111-1111-1111-111111111111";
   const FORM_B = "22222222-2222-2222-2222-222222222222";
   const VIEW_A = "33333333-3333-3333-3333-333333333333";
@@ -1195,8 +1195,8 @@ describe("get_attribute_dependencies", () => {
     const result = await server.tools
       .get("get_attribute_dependencies")!
       .handler({
-        entity_logical_name: "fundai_achtransaction",
-        attribute_logical_name: "fundai_settledat",
+        entity_logical_name: "contoso_payment",
+        attribute_logical_name: "contoso_closedon",
       });
 
     const paths = client.get.mock.calls.map(([p]: [string]) => p);
@@ -1310,10 +1310,10 @@ describe("get_attribute_dependencies", () => {
 
     await expect(
       server.tools.get("get_attribute_dependencies")!.handler({
-        entity_logical_name: "fundai_x",
+        entity_logical_name: "contoso_widget",
         attribute_logical_name: "missing_attr",
       }),
-    ).rejects.toThrow(/Attribute not found: fundai_x\.missing_attr/);
+    ).rejects.toThrow(/Attribute not found: contoso_widget\.missing_attr/);
   });
 
   it("rethrows non-404 client errors verbatim (e.g. 500)", async () => {

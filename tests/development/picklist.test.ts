@@ -11,8 +11,8 @@ describe("add_picklist_option", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("add_picklist_option")!.handler({
-      entity_logical_name: "fundai_achtransaction",
-      attribute_logical_name: "fundai_transactionstatus",
+      entity_logical_name: "contoso_payment",
+      attribute_logical_name: "contoso_paymentstatus",
       value: 909890007,
       label: "Queued",
     });
@@ -20,8 +20,8 @@ describe("add_picklist_option", () => {
     expect(client.post).toHaveBeenCalledTimes(1);
     const [path, body] = client.post.mock.calls[0];
     expect(path).toBe("/InsertOptionValue");
-    expect(body.EntityLogicalName).toBe("fundai_achtransaction");
-    expect(body.AttributeLogicalName).toBe("fundai_transactionstatus");
+    expect(body.EntityLogicalName).toBe("contoso_payment");
+    expect(body.AttributeLogicalName).toBe("contoso_paymentstatus");
     expect(body.OptionSetName).toBeUndefined();
     expect(body.Value).toBe(909890007);
     expect(body.Label.LocalizedLabels[0].Label).toBe("Queued");
@@ -70,7 +70,7 @@ describe("add_picklist_option", () => {
       option_set_name: "MyGlobalSet",
       label: "Important",
       description: "High priority items",
-      solution_unique_name: "FundaiCleanSolution",
+      solution_unique_name: "ContosoSolution",
       language_code: 1049,
     });
 
@@ -80,7 +80,7 @@ describe("add_picklist_option", () => {
       "High priority items",
     );
     expect(body.Description.LocalizedLabels[0].LanguageCode).toBe(1049);
-    expect(body.SolutionUniqueName).toBe("FundaiCleanSolution");
+    expect(body.SolutionUniqueName).toBe("ContosoSolution");
   });
 });
 
@@ -91,8 +91,8 @@ describe("update_picklist_option", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("update_picklist_option")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_status",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
       value: 100000000,
       label: "Renamed",
     });
@@ -101,7 +101,7 @@ describe("update_picklist_option", () => {
     expect(path).toBe("/UpdateOptionValue");
     expect(body.Value).toBe(100000000);
     expect(body.Label.LocalizedLabels[0].Label).toBe("Renamed");
-    expect(body.EntityLogicalName).toBe("fundai_x");
+    expect(body.EntityLogicalName).toBe("contoso_widget");
     // MergeLabels is required by Dataverse — default false = replace localized labels
     expect(body.MergeLabels).toBe(false);
     expect(result.content[0].text).toContain("100000000");

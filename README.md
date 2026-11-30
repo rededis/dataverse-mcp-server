@@ -81,9 +81,9 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 ```jsonc
 {
   "option_set": {
-    "name": "fundai_source",
+    "name": "contoso_origin",
     "is_global": true,                                   // bound to a shared Global OptionSet
-    "metadata_id": "ea6ab542-9c2e-f111-88b3-00224805d253"
+    "metadata_id": "77777777-7777-7777-7777-777777777777"
   },
   "options": [ { "value": 909890000, "label": "Website" }, /* … */ ]
 }
@@ -97,9 +97,9 @@ The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` 
 
 ```jsonc
 {
-  "LogicalName": "fundai_source",
+  "LogicalName": "contoso_origin",
   "AttributeType": "Picklist",
-  "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
+  "option_set": { "name": "contoso_origin", "is_global": true, "metadata_id": "77777777-…", "option_count": 6 }
 }
 ```
 
@@ -271,7 +271,7 @@ npm install
 npm run build
 ```
 
-CI runs `npm run check` (lint, typecheck, tests with coverage, both builds); the pre-commit hook runs only `npm run lint` and `npm run typecheck`. CI also runs `npm run knip`, which fails on unused or unresolved code and dependencies and duplicate exports in `src/` ([Knip](https://knip.dev)); tests and scripts are not checked. An export that only a test uses is tested through the public entry instead; a pure function tested case by case may keep its export, marked `@internal` with the reason. The pre-push hook scans the commits being pushed for environment hosts and tenant or client IDs with [Betterleaks](https://github.com/betterleaks/betterleaks), if it is installed (`brew install betterleaks`, or the release binary); without it the push goes through with a warning and CI runs the scan. A git client that runs hooks with its own `PATH` may not find an installed Betterleaks; husky reads `~/.config/husky/init.sh`, where `PATH` can be set.
+CI runs `npm run check` (lint, typecheck, tests with coverage, both builds); the pre-commit hook runs only `npm run lint` and `npm run typecheck`. CI also runs `npm run knip`, which fails on unused or unresolved code and dependencies and duplicate exports in `src/` ([Knip](https://knip.dev)); tests and scripts are not checked. An export that only a test uses is tested through the public entry instead; a pure function tested case by case may keep its export, marked `@internal` with the reason. The pre-push hook scans the commits being pushed for environment hosts and tenant or client IDs with [Betterleaks](https://github.com/betterleaks/betterleaks), if it is installed (`brew install betterleaks`, or the release binary); without it the push goes through with a warning and CI runs the scan. The same scan flags any GUID but a placeholder built from repeated digits (`11111111-1111-1111-1111-111111111111`), and the maintainer's private terms, read from `private-terms` in the git directory (`git rev-parse --git-common-dir`), one term or regex per line; without that file the terms are not checked before the push, only in CI. A git client that runs hooks with its own `PATH` may not find an installed Betterleaks; husky reads `~/.config/husky/init.sh`, where `PATH` can be set.
 
 A new git worktree gets dependencies of its own: the post-checkout hook runs `npm ci` in it. Without them, Node would take packages from the checkout that holds the worktree, so the tests and the pre-commit hook stop with "run npm ci" instead.
 
