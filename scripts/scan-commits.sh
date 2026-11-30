@@ -129,15 +129,16 @@ result=0
 case $result in
   0) ;;
   3)
-    grep . "$tmp/messages.found" |
-      while read -r rule line; do
-        awk -v rule="$rule" -v n="$line" '
-          /^commit [0-9a-f]+$/ && length($2) == 40 { sha = $2; start = NR }
-          NR == n {
-            printf "scan-commits: %s in the message of commit %s, line %d\n", rule, sha, n - start
-            exit
-          }' "$tmp/messages.txt" >&2
-      done
+    # One pass: the findings by line first, then the stream.
+    awk '
+      NR == FNR { if (NF) rules[$2] = rules[$2] " " $1; next }
+      /^commit [0-9a-f]+$/ && length($2) == 40 { sha = $2; start = FNR }
+      FNR in rules {
+        n = split(rules[FNR], found, " ")
+        for (i = 1; i <= n; i++) {
+          printf "scan-commits: %s in the message of commit %s, line %d\n", found[i], sha, FNR - start
+        }
+      }' "$tmp/messages.found" "$tmp/messages.txt" >&2
     status=1
     ;;
   *) scan_error "$result" ;;
