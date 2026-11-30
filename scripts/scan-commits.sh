@@ -45,10 +45,14 @@ cd "$root"
 
 status=0
 
+# The message stream both scans read; the commit of a message finding is
+# taken from its `commit <sha>` line.
+MESSAGES='commit %H%n%B'
+
 # Environment hosts and tenant or client IDs.
-scan=("$betterleaks" --config .betterleaks.toml --disable-rule guid --redact --verbose --no-banner)
-"${scan[@]}" git . --log-opts="--diff-merges=first-parent $*" || status=1
-git log --format='commit %H%n%B' "$@" | "${scan[@]}" stdin || status=1
+host_scan=("$betterleaks" --config .betterleaks.toml --disable-rule guid --redact --verbose --no-banner)
+"${host_scan[@]}" git . --log-opts="--diff-merges=first-parent $*" || status=1
+git log --format="$MESSAGES" "$@" | "${host_scan[@]}" stdin || status=1
 
 # GUIDs and private terms, from the boundary. ^BOUNDARY goes before the
 # caller's revisions: after their --not it would count as a commit to scan.
@@ -83,20 +87,20 @@ else
   echo "scan-commits: PRIVATE_TERMS holds no terms, so the term rule is left out; the GUID rule still runs." >&2
 fi
 
-scan=("$betterleaks" --config "$tmp/rules.toml" "${rules[@]}" --redact --no-banner
+term_scan=("$betterleaks" --config "$tmp/rules.toml" "${rules[@]}" --redact --no-banner
   --exit-code 3 --report-format json)
 
 # Exit 3 is a finding, any other failure an error. A finding is printed from
 # the report by the fields named here only: the report also holds the
 # matched line and the commit message. Betterleaks' own output is not
 # printed at all: an error in a term's regex quotes the whole rule.
-failed() {
+scan_error() {
   echo "scan-commits: the GUID and term scan could not run (exit $1); a term in the list may not be a valid regex." >&2
   status=1
 }
 
 result=0
-"${scan[@]}" --report-path "$tmp/diffs.json" \
+"${term_scan[@]}" --report-path "$tmp/diffs.json" \
   git . --log-opts="--diff-merges=first-parent $*" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
@@ -105,14 +109,14 @@ case $result in
       "$tmp/diffs.json" >&2
     status=1
     ;;
-  *) failed "$result" ;;
+  *) scan_error "$result" ;;
 esac
 
 # A message finding has no commit: its line is counted in the stream, and
 # the commit is the one on the last `commit <sha>` line above it.
-git log --format='commit %H%n%B' "$@" >"$tmp/messages.txt"
+git log --format="$MESSAGES" "$@" >"$tmp/messages.txt"
 result=0
-"${scan[@]}" --report-path "$tmp/messages.json" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
+"${term_scan[@]}" --report-path "$tmp/messages.json" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
 case $result in
   0) ;;
   3)
@@ -127,7 +131,7 @@ case $result in
       done
     status=1
     ;;
-  *) failed "$result" ;;
+  *) scan_error "$result" ;;
 esac
 
 exit "$status"

@@ -154,6 +154,8 @@ jobs:
       # The terms come from the PRIVATE_TERMS secret. A pull request from a
       # fork or from Dependabot gets no secrets: the term rule is left out
       # with a note in the log, and the push to main after the merge runs it.
+      # The script reads Betterleaks' reports with jq, the one the runner
+      # image ships, as it ships git and bash.
       # The release binary is checked against its sha256 by
       # scripts/fetch-verified.sh, like typos and jactionlint (ADR-0003).
       # Dependabot does not bump it: change the version and the digest

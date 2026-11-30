@@ -15,7 +15,7 @@
 # with a warning, and CI stays the gate. CI pins the version (ci.yml); the
 # hook runs whichever is installed.
 # The terms come from private-terms in the git directory, which git never
-# commits, in the format .betterleaks.toml describes; in a worktree it is the
+# commits, in the format scripts/scan-commits.sh describes; in a worktree it is the
 # main checkout's. Without the file the term rule is left out with a hint,
 # and the rest of the scan runs.
 remote=$1
@@ -40,7 +40,7 @@ done
 for tool in betterleaks bash jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "pre-push: $tool is not on PATH, so the leak scan did not run; CI runs it after the push." >&2
-    echo "pre-push: install Betterleaks (brew install betterleaks, or the release binary) to have a finding stop the push." >&2
+    echo "pre-push: install $tool to have a finding stop the push (Betterleaks: brew install betterleaks, or the release binary)." >&2
     exit 0
   fi
 done
