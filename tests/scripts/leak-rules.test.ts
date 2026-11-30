@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The rules of scripts/scan-commits.sh (#231), with the real
 // Betterleaks on a scratch repository: the pre-push tests replace it with a
 // stub, so only here do the rules themselves run. Skipped without Betterleaks
-// on PATH; the leak scan step in ci.yml runs it with the pinned binary.
+// on PATH; the Leak rule tests step in ci.yml runs it with the pinned binary
+// the Leak scan step fetched.
 
 const REPO = resolve(__dirname, "../..");
 

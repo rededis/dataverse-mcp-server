@@ -23,7 +23,8 @@
 # message, as its rule, commit and line in the message. Never the matched
 # line or the commit message: a term or an ID next to the match would show
 # in a public log. Look the line up in the repository instead.
-# Every scan runs; any fails the script, as does a failing git log.
+# Every scan runs, and any finding or error fails the script; a failing git
+# log stops it there.
 set -euo pipefail
 
 # The last commit on main before #231. A commit that only removes a GUID or
