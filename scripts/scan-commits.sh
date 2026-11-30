@@ -19,11 +19,10 @@
 # It runs from the root of the repository, wherever it is called from: the
 # rules file is read from there. So the binary is an absolute path or a name
 # on PATH, not a path relative to another directory.
-# The host and ID scan prints its findings verbosely: the file, commit and
-# line, the match itself redacted; a finding in a message is printed under
-# the line `commit <sha>` that precedes it. The GUID and term scan prints
-# only the rule, file, line and commit of each finding, never the line: a
-# term next to the match, or the commit message, would show in a public log.
+# A finding is printed as its rule, file, line and commit only; one in a
+# message, as its rule, commit and line in the message. Never the matched
+# line or the commit message: a term or an ID next to the match would show
+# in a public log. Look the line up in the repository instead.
 # Every scan runs; any fails the script, as does a failing git log.
 set -euo pipefail
 
@@ -44,27 +43,91 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 
 status=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
-# The message stream both scans read; the commit of a message finding is
+# The message stream the scans read; the commit of a message finding is
 # taken from its `commit <sha>` line.
 MESSAGES='commit %H%n%B'
 
-# Environment hosts and tenant or client IDs.
-host_scan=("$betterleaks" --config .betterleaks.toml --disable-rule guid --redact --verbose --no-banner)
-"${host_scan[@]}" git . --log-opts="--diff-merges=first-parent $*" || status=1
-git log --format="$MESSAGES" "$@" | "${host_scan[@]}" stdin || status=1
+# A finding is printed from a report these templates build, from the fields
+# they name only: a finding also holds the matched line and the commit
+# message.
+cat >"$tmp/diffs.tmpl" <<'EOF'
+{{ range . }}scan-commits: {{ .RuleID }} in {{ .File }}:{{ .StartLine }}, commit {{ .Commit }}
+{{ end }}
+EOF
+cat >"$tmp/messages.tmpl" <<'EOF'
+{{ range . }}{{ .RuleID }} {{ .StartLine }}
+{{ end }}
+EOF
+
+# Scans the diffs and the messages of the commits in the revs array.
+# $1: what the scan looks for, for its error line. The rest: Betterleaks
+# options, the config and its rules.
+# Exit 3 is a finding, any other failure an error. Betterleaks' own output
+# is not printed at all: it quotes the matched line, the commit message, or,
+# on an invalid regex in a term, the whole rule.
+scan() {
+  local what=$1 result
+  shift
+  local run=("$betterleaks" "$@" --redact --no-banner --exit-code 3 --report-format template)
+
+  result=0
+  "${run[@]}" --report-template "$tmp/diffs.tmpl" --report-path "$tmp/diffs.found" \
+    git . --log-opts="--diff-merges=first-parent ${revs[*]}" >/dev/null 2>&1 || result=$?
+  case $result in
+    0) ;;
+    3)
+      grep . "$tmp/diffs.found" >&2
+      status=1
+      ;;
+    *) scan_error "$what" "$result" ;;
+  esac
+
+  # A message finding has no commit: its line is counted in the stream, and
+  # the commit is the one on the last `commit <sha>` line above it.
+  git log --format="$MESSAGES" "${revs[@]}" >"$tmp/messages.txt"
+  result=0
+  "${run[@]}" --report-template "$tmp/messages.tmpl" --report-path "$tmp/messages.found" \
+    stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
+  case $result in
+    0) ;;
+    3)
+      # One pass: the findings by line first, then the stream.
+      awk '
+        NR == FNR { if (NF) rules[$2] = rules[$2] " " $1; next }
+        /^commit [0-9a-f]+$/ && length($2) == 40 { sha = $2; start = FNR }
+        FNR in rules {
+          n = split(rules[FNR], found, " ")
+          for (i = 1; i <= n; i++) {
+            printf "scan-commits: %s in the message of commit %s, line %d\n", found[i], sha, FNR - start
+          }
+        }' "$tmp/messages.found" "$tmp/messages.txt" >&2
+      status=1
+      ;;
+    *) scan_error "$what" "$result" ;;
+  esac
+}
+
+# $1: what the scan looks for, $2: its exit status.
+scan_error() {
+  echo "scan-commits: the $1 scan could not run (exit $2); run Betterleaks by hand to see why, and keep its output out of public logs." >&2
+  status=1
+}
+
+# Environment hosts and tenant or client IDs, in every commit given.
+revs=("$@")
+scan "host and ID" --config .betterleaks.toml --disable-rule guid
 
 # GUIDs and private terms, from the boundary. ^BOUNDARY goes before the
 # caller's revisions: after their --not it would count as a commit to scan.
 # A clone without the boundary commit scans everything it was given.
 if git cat-file -e "$BOUNDARY^{commit}" 2>/dev/null; then
-  set -- "^$BOUNDARY" "$@"
+  revs=("^$BOUNDARY" "$@")
 else
   echo "scan-commits: the boundary commit $BOUNDARY is not in this clone; the GUID and term scan reads every commit given." >&2
 fi
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 
 # The rules file, and the term rule after it when there are terms. One term
 # or regex per line, matched case-insensitively; blank lines and lines
@@ -86,62 +149,6 @@ if [ -n "$terms" ]; then
 else
   echo "scan-commits: PRIVATE_TERMS holds no terms, so the term rule is left out; the GUID rule still runs." >&2
 fi
-
-term_scan=("$betterleaks" --config "$tmp/rules.toml" "${rules[@]}" --redact --no-banner
-  --exit-code 3 --report-format template)
-
-# Exit 3 is a finding, any other failure an error. A finding is printed from
-# a report built by the templates below, from the fields they name only: a
-# finding also holds the matched line and the commit message. Betterleaks'
-# own output is not printed at all: an error in a term's regex quotes the
-# whole rule.
-cat >"$tmp/diffs.tmpl" <<'EOF'
-{{ range . }}scan-commits: {{ .RuleID }} in {{ .File }}:{{ .StartLine }}, commit {{ .Commit }}
-{{ end }}
-EOF
-cat >"$tmp/messages.tmpl" <<'EOF'
-{{ range . }}{{ .RuleID }} {{ .StartLine }}
-{{ end }}
-EOF
-
-scan_error() {
-  echo "scan-commits: the GUID and term scan could not run (exit $1); a term in the list may not be a valid regex." >&2
-  status=1
-}
-
-result=0
-"${term_scan[@]}" --report-template "$tmp/diffs.tmpl" --report-path "$tmp/diffs.txt" \
-  git . --log-opts="--diff-merges=first-parent $*" >/dev/null 2>&1 || result=$?
-case $result in
-  0) ;;
-  3)
-    grep . "$tmp/diffs.txt" >&2
-    status=1
-    ;;
-  *) scan_error "$result" ;;
-esac
-
-# A message finding has no commit: its line is counted in the stream, and
-# the commit is the one on the last `commit <sha>` line above it.
-git log --format="$MESSAGES" "$@" >"$tmp/messages.txt"
-result=0
-"${term_scan[@]}" --report-template "$tmp/messages.tmpl" --report-path "$tmp/messages.found" stdin <"$tmp/messages.txt" >/dev/null 2>&1 || result=$?
-case $result in
-  0) ;;
-  3)
-    # One pass: the findings by line first, then the stream.
-    awk '
-      NR == FNR { if (NF) rules[$2] = rules[$2] " " $1; next }
-      /^commit [0-9a-f]+$/ && length($2) == 40 { sha = $2; start = FNR }
-      FNR in rules {
-        n = split(rules[FNR], found, " ")
-        for (i = 1; i <= n; i++) {
-          printf "scan-commits: %s in the message of commit %s, line %d\n", found[i], sha, FNR - start
-        }
-      }' "$tmp/messages.found" "$tmp/messages.txt" >&2
-    status=1
-    ;;
-  *) scan_error "$result" ;;
-esac
+scan "GUID and term" --config "$tmp/rules.toml" "${rules[@]}"
 
 exit "$status"

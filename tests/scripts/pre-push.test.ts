@@ -69,12 +69,11 @@ const FINDING_COMMIT = "c0ffee";
 const STUB = `#!/bin/sh
 # Stands in for betterleaks: appends its arguments and, for the stdin scan,
 # its input to $STUB_LOG. Fails the scan named in $STUB_FAILS (git, stdin or
-# both): the host scan with exit 1; the GUID and term scan, the one with a
-# report, with exit 3 and a finding at line $STUB_LINE of commit
+# both) with exit 3 and a finding at line $STUB_LINE of commit
 # $STUB_COMMIT, written by the report template, its fields filled in by sed
-# for a single finding. With $STUB_BROKEN set, that scan fails as on an
-# invalid regex: exit 1, quoting the text of the rule. It also records the
-# term rule of its config.
+# for a single finding. With $STUB_BROKEN set, a scan fails as on an invalid
+# regex: exit 1, quoting the text of the rule. It also records the term rule
+# of its config.
 echo "args: $*" >> "$STUB_LOG"
 scan=git
 report=
@@ -88,29 +87,23 @@ for arg in "$@"; do
   [ "$prev" = --config ] && config=$arg
   prev=$arg
 done
-if [ -n "$report" ]; then
-  if [ -n "$STUB_BROKEN" ]; then
-    echo "invalid regex ${SECRET}"
-    echo "invalid regex ${SECRET}" >&2
-    exit 1
-  fi
-  sed -n '/^id = "private-term"$/,/^regex/s/^regex/term rule: regex/p' "$config" >> "$STUB_LOG"
-  case "$STUB_FAILS" in
-    "$scan" | both)
-      echo "${SECRET}"
-      echo "${SECRET}" >&2
-      sed -e 's/{{ range \\. }}//' -e 's/{{ end }}//' \\
-        -e 's/{{ \\.RuleID }}/private-term/' -e 's/{{ \\.File }}/f.txt/' \\
-        -e "s/{{ \\.StartLine }}/$STUB_LINE/" -e "s/{{ \\.Commit }}/$STUB_COMMIT/" \\
-        "$template" > "$report"
-      exit 3 ;;
-  esac
-  : > "$report"
-  exit 0
+if [ -n "$STUB_BROKEN" ]; then
+  echo "invalid regex ${SECRET}"
+  echo "invalid regex ${SECRET}" >&2
+  exit 1
 fi
+sed -n '/^id = "private-term"$/,/^regex/s/^regex/term rule: regex/p' "$config" >> "$STUB_LOG"
 case "$STUB_FAILS" in
-  "$scan" | both) exit 1 ;;
+  "$scan" | both)
+    echo "${SECRET}"
+    echo "${SECRET}" >&2
+    sed -e 's/{{ range \\. }}//' -e 's/{{ end }}//' \\
+      -e 's/{{ \\.RuleID }}/private-term/' -e 's/{{ \\.File }}/f.txt/' \\
+      -e "s/{{ \\.StartLine }}/$STUB_LINE/" -e "s/{{ \\.Commit }}/$STUB_COMMIT/" \\
+      "$template" > "$report"
+    exit 3 ;;
 esac
+: > "$report"
 exit 0
 `;
 

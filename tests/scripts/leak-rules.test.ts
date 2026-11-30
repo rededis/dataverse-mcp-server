@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-// The GUID and term rules of scripts/scan-commits.sh (#231), with the real
+// The rules of scripts/scan-commits.sh (#231), with the real
 // Betterleaks on a scratch repository: the pre-push tests replace it with a
 // stub, so only here do the rules themselves run. Skipped without Betterleaks
 // on PATH; the leak scan step in ci.yml runs it with the pinned binary.
@@ -36,6 +36,8 @@ const PLACEHOLDER = "33333333-3333-3333-3333-333333333333";
 // Microsoft's public Power Platform app id, the one GUID allowed by value.
 const POWER_PLATFORM_APP = "58e835ab-2e39-46a9-b797-accce6633447";
 const TERM = "zorblax";
+// Built at run time for the same reason: an environment host.
+const HOST = ["acme-sandbox", "crm4", "dynamics", "com"].join(".");
 
 let work: string;
 
@@ -159,6 +161,23 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
       expect(output).toContain(
         `scan-commits: private-term in the message of commit ${inMessage}, line 3`,
       );
+      expect(output.toLowerCase()).not.toContain(TERM);
+    });
+
+    it("prints a host finding without its line or the commit message", () => {
+      const sha = commitFile(
+        "env.txt",
+        `url = https://${HOST}/ ${TERM}`,
+        `subject\n\nbody with ${TERM}`,
+      );
+
+      const { status, output } = scan("");
+
+      expect(status).not.toBe(0);
+      expect(output).toContain(
+        `scan-commits: dataverse-environment-host in env.txt:1, commit ${sha}`,
+      );
+      expect(output).not.toContain(HOST);
       expect(output.toLowerCase()).not.toContain(TERM);
     });
 
