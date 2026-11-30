@@ -81,9 +81,9 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 ```jsonc
 {
   "option_set": {
-    "name": "fundai_source",
+    "name": "contoso_origin",
     "is_global": true,                                   // bound to a shared Global OptionSet
-    "metadata_id": "ea6ab542-9c2e-f111-88b3-00224805d253"
+    "metadata_id": "77777777-7777-7777-7777-777777777777"
   },
   "options": [ { "value": 909890000, "label": "Website" }, /* … */ ]
 }
@@ -97,9 +97,9 @@ The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` 
 
 ```jsonc
 {
-  "LogicalName": "fundai_source",
+  "LogicalName": "contoso_origin",
   "AttributeType": "Picklist",
-  "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
+  "option_set": { "name": "contoso_origin", "is_global": true, "metadata_id": "77777777-…", "option_count": 6 }
 }
 ```
 

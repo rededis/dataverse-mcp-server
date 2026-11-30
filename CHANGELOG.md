@@ -202,7 +202,7 @@ Two Web API details found during that verification, both encoded in `src/tools/o
 
 ### Use case
 
-Unblocks CRM operations that are only exposed as actions — notably publishing duplicate-detection rules (a rule created via `create_record` lands unpublished and has no effect until `PublishDuplicateRule`) and lead qualification (`QualifyLead`). Surfaced while building the fundaicapital Lead→Account qualification flow (DP-129 / DP-135).
+Unblocks CRM operations that are only exposed as actions — notably publishing duplicate-detection rules (a rule created via `create_record` lands unpublished and has no effect until `PublishDuplicateRule`) and lead qualification (`QualifyLead`).
 
 ### Note
 
