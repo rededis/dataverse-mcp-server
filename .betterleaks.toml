@@ -74,12 +74,13 @@ filter = '''filter.entropy(replace(finding["secret"], "-", "")) < 3.0'''
 # README's setup steps name. The script runs this rule only on the commits
 # after its boundary, with private-term: the older history holds real IDs
 # and is not rewritten. So the whole-history scan leaves it out.
-# The GUID may follow or precede any character but a hex digit: `_` and
-# other letters included (attr_<guid>, <guid>.json), where \b would not
-# match.
+# The GUID may follow any character but a hex digit, `_` and other letters
+# included (attr_<guid>), where \b would not match. Nothing is required
+# after it: a delimiter taken there could not start the next GUID, and in
+# <placeholder>,<guid> the second one would pass.
 [[rules]]
 id = "guid"
 description = "GUID"
-regex = '''(?i)(?:^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[^0-9a-f]|$)'''
+regex = '''(?i)(?:^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'''
 secretGroup = 1
 filter = '''filter.entropy(replace(finding["secret"], "-", "")) < 3.0 || lower(finding["secret"]) == "58e835ab-2e39-46a9-b797-accce6633447"'''

@@ -127,10 +127,11 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
         `x\nid: ${REAL_LOOKING.toUpperCase()}`,
         "upper",
       );
-      // Next to a letter or `_`, where \b would not match.
+      // Next to a letter or `_`, where \b would not match, and right after a
+      // placeholder, sharing the comma with it.
       const joined = commitFile(
         "joined.txt",
-        `attr_${REAL_LOOKING}.json\nkey${REAL_LOOKING}x`,
+        `attr_${REAL_LOOKING}.json\nkey${REAL_LOOKING}x\n${PLACEHOLDER},${REAL_LOOKING}`,
         "joined",
       );
 
@@ -143,7 +144,7 @@ describe.skipIf(!hasBetterleaks || process.platform === "win32")(
       expect(output).toContain(
         `scan-commits: guid in upper.txt:2, commit ${upper}`,
       );
-      for (const line of [1, 2]) {
+      for (const line of [1, 2, 3]) {
         expect(output).toContain(
           `scan-commits: guid in joined.txt:${line}, commit ${joined}`,
         );
