@@ -147,18 +147,23 @@ jobs:
       # by scripts/scan-commits.sh, which the pre-push hook calls too (#167):
       # environment hosts and tenant or client IDs in every commit reachable
       # from the checked-out one, so one added and removed within a pull
-      # request still fails, and in their messages. HEAD, not the default
+      # request still fails, and in their messages; GUIDs and private terms
+      # in those after the script's boundary (#231). HEAD, not the default
       # --all: a finding on another fetched branch does not fail this one.
       # What the scan reads and prints is described in the script.
+      # The terms come from the PRIVATE_TERMS secret. A pull request from a
+      # fork or from Dependabot gets no secrets: the term rule is left out
+      # with a note in the log, and the push to main after the merge runs it.
       # The release binary is checked against its sha256 by
       # scripts/fetch-verified.sh, like typos and jactionlint (ADR-0003).
       # Dependabot does not bump it: change the version and the digest
       # together, from the release's checksums.txt, confirmed with gh release
       # verify-asset (ADR-0003). The digest is the PLATFORM archive's: an
       # arm64 runner needs another.
-      - name: Environment host and tenant ID scan
+      - name: Leak scan
         if: ${{ !cancelled() }}
         env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
           VERSION: 1.10.1
           PLATFORM: linux_x64
           SHA256: c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
