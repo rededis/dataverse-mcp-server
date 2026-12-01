@@ -5,8 +5,16 @@
 # bash scripts/scan-commits.sh betterleaks HEAD
 #
 # They enforce the rule in CLAUDE.md: the repository is public and holds no
-# environment URLs or tenant and client IDs. Token formats are left to GitHub
-# secret scanning, so the default Betterleaks rules are not loaded.
+# environment URLs, tenant and client IDs, other real IDs, or names from a
+# real org. Token formats are left to GitHub secret scanning, so the default
+# Betterleaks rules are not loaded.
+#
+# One more rule, private-term (#231), is not in this file: the script builds
+# it at run time from the PRIVATE_TERMS repository secret in CI, and from
+# private-terms in the git directory (git rev-parse --git-common-dir) in the
+# pre-push hook. It runs with the guid rule below, on the commits after the
+# script's boundary only. Never write a term into the repository: not here,
+# not in a test, a commit message or a pull request.
 #
 # This file is public too. Never put a real environment host or ID here, not
 # even on an allowlist: rewrite the commit instead.
@@ -57,3 +65,22 @@ regex = '''(?i)(?:(?:tenant|client|app|application|object|directory)[_ .-]?id[\w
 secretGroup = 1
 keywords = ["tenant", "client", "app", "object", "directory", "login.microsoft.com", "microsoftonline", "chinacloudapi", "windows.net"]
 filter = '''filter.entropy(replace(finding["secret"], "-", "")) < 3.0'''
+
+# Any GUID but a placeholder (#231). Real record and metadata IDs are too many
+# to list, so every GUID whose hex digits have an entropy of 3.0 or more is
+# flagged; a test or doc that needs one uses a placeholder built from repeated
+# digits (11111111-1111-1111-1111-111111111111, 11111111-2222-3333-...).
+# Allowed by exact value: Microsoft's public Power Platform app id, which the
+# README's setup steps name. The script runs this rule only on the commits
+# after its boundary, with private-term: the older history holds real IDs
+# and is not rewritten. So the whole-history scan leaves it out.
+# The GUID may follow any character but a hex digit, `_` and other letters
+# included (attr_<guid>), where \b would not match. Nothing is required
+# after it: a delimiter taken there could not start the next GUID, and in
+# <placeholder>,<guid> the second one would pass.
+[[rules]]
+id = "guid"
+description = "GUID"
+regex = '''(?i)(?:^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'''
+secretGroup = 1
+filter = '''filter.entropy(replace(finding["secret"], "-", "")) < 3.0 || lower(finding["secret"]) == "58e835ab-2e39-46a9-b797-accce6633447"'''

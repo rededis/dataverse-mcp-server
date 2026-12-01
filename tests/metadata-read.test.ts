@@ -356,7 +356,7 @@ describe("get_entity_metadata", () => {
     IsCustomAttribute: false,
   };
   const PICKLIST_ATTR = {
-    LogicalName: "fundai_source",
+    LogicalName: "contoso_origin",
     AttributeType: "Picklist",
     IsCustomAttribute: true,
   };
@@ -403,9 +403,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "fundai_source",
+            Name: "contoso_origin",
             IsGlobal: true,
             MetadataId: "8f2c0000-0000-0000-0000-00000000abcd",
             Options: [{ Value: 1 }, { Value: 2 }, { Value: 3 }],
@@ -422,7 +422,7 @@ describe("get_entity_metadata", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed).toHaveLength(1);
     expect(parsed[0].option_set).toEqual({
-      name: "fundai_source",
+      name: "contoso_origin",
       is_global: true,
       metadata_id: "8f2c0000-0000-0000-0000-00000000abcd",
       option_count: 3,
@@ -436,9 +436,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "opportunity_fundai_source",
+            Name: "opportunity_contoso_origin",
             IsGlobal: false,
             MetadataId: "44444444-4444-4444-4444-444444444444",
             Options: [{ Value: 1 }],
@@ -462,9 +462,9 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
+          LogicalName: "contoso_origin",
           OptionSet: {
-            Name: "fundai_source",
+            Name: "contoso_origin",
             IsGlobal: true,
             Options: [
               { Value: 1, Label: { UserLocalizedLabel: { Label: "Website" } } },
@@ -489,8 +489,8 @@ describe("get_entity_metadata", () => {
     const client = metadataClient([STRING_ATTR, PICKLIST_ATTR], {
       PicklistAttributeMetadata: [
         {
-          LogicalName: "fundai_source",
-          OptionSet: { Name: "fundai_source", IsGlobal: true, Options: [] },
+          LogicalName: "contoso_origin",
+          OptionSet: { Name: "contoso_origin", IsGlobal: true, Options: [] },
         },
       ],
     });
@@ -557,9 +557,9 @@ describe("get_entity_metadata", () => {
           return {
             value: [
               {
-                LogicalName: "fundai_source",
+                LogicalName: "contoso_origin",
                 OptionSet: {
-                  Name: "fundai_source",
+                  Name: "contoso_origin",
                   IsGlobal: true,
                   Options: [{ Value: 1 }],
                 },
@@ -594,7 +594,7 @@ describe("get_entity_metadata", () => {
     // as "not a choice column" — an answer, and the wrong one.
     const server = createMockServer();
     const client = metadataClient([PICKLIST_ATTR], {
-      PicklistAttributeMetadata: [{ LogicalName: "fundai_source" }],
+      PicklistAttributeMetadata: [{ LogicalName: "contoso_origin" }],
     });
     registerAllTools(server, { client, ...stdio() });
 
@@ -608,7 +608,7 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(2);
     expect(result.content[1].text).toContain("INCOMPLETE");
     expect(result.content[1].text).toContain("returned no OptionSet");
-    expect(result.content[1].text).toContain("fundai_source");
+    expect(result.content[1].text).toContain("contoso_origin");
   });
 
   it("emits no warning block when every cast succeeds", async () => {
@@ -717,10 +717,10 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_status",
+            LogicalName: "contoso_stage",
             OptionSet: {
               // A local set carries an auto-generated name derived from the column
-              Name: "fundai_x_fundai_status",
+              Name: "contoso_widget_contoso_stage",
               IsGlobal: false,
               MetadataId: "11111111-1111-1111-1111-111111111111",
               Options: [
@@ -748,8 +748,8 @@ describe("get_picklist_options", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("get_picklist_options")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_status",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
     });
 
     const urls: string[] = client.get.mock.calls.map((c: unknown[]) => c[0]);
@@ -764,12 +764,12 @@ describe("get_picklist_options", () => {
     ]);
     for (const u of urls) {
       expect(u).toContain(
-        "/EntityDefinitions(LogicalName='fundai_x')/Attributes/",
+        "/EntityDefinitions(LogicalName='contoso_widget')/Attributes/",
       );
     }
     const url = urls[0]!;
     const qs = new URLSearchParams(url.slice(url.indexOf("?") + 1));
-    expect(qs.get("$filter")).toBe("LogicalName eq 'fundai_status'");
+    expect(qs.get("$filter")).toBe("LogicalName eq 'contoso_stage'");
     expect(qs.get("$select")).toBe("LogicalName");
     expect(qs.get("$expand")).toBe(
       "OptionSet($select=Name,IsGlobal,MetadataId,Options)",
@@ -778,7 +778,7 @@ describe("get_picklist_options", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed).toEqual({
       option_set: {
-        name: "fundai_x_fundai_status",
+        name: "contoso_widget_contoso_stage",
         is_global: false,
         metadata_id: "11111111-1111-1111-1111-111111111111",
       },
@@ -797,9 +797,9 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_source",
+            LogicalName: "contoso_origin",
             OptionSet: {
-              Name: "fundai_source",
+              Name: "contoso_origin",
               IsGlobal: true,
               MetadataId: "8f2c0000-0000-0000-0000-00000000abcd",
               Options: [
@@ -822,12 +822,12 @@ describe("get_picklist_options", () => {
 
     const result = await server.tools.get("get_picklist_options")!.handler({
       entity_logical_name: "opportunity",
-      attribute_logical_name: "fundai_source",
+      attribute_logical_name: "contoso_origin",
     });
 
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.option_set).toEqual({
-      name: "fundai_source",
+      name: "contoso_origin",
       is_global: true,
       metadata_id: "8f2c0000-0000-0000-0000-00000000abcd",
     });
@@ -840,31 +840,35 @@ describe("get_picklist_options", () => {
     // an empty collection rather than an error.
     const client = {
       get: vi.fn(async (url: string) =>
-        url.includes("StatusAttributeMetadata")
-          ? {
-              value: [
-                {
-                  LogicalName: "statuscode",
-                  OptionSet: {
-                    Name: "opportunity_statuscode",
-                    IsGlobal: false,
-                    MetadataId: "22222222-2222-2222-2222-222222222222",
-                    Options: [
-                      {
-                        Value: 1,
-                        Label: {
-                          UserLocalizedLabel: {
-                            Label: "In Progress",
-                            LanguageCode: 1033,
+        url.includes("EnforceStateTransitions")
+          ? { EnforceStateTransitions: false }
+          : url.includes("StatusAttributeMetadata")
+            ? {
+                value: [
+                  {
+                    LogicalName: "statuscode",
+                    OptionSet: {
+                      Name: "opportunity_statuscode",
+                      IsGlobal: false,
+                      MetadataId: "22222222-2222-2222-2222-222222222222",
+                      Options: [
+                        {
+                          Value: 1,
+                          Label: {
+                            UserLocalizedLabel: {
+                              Label: "In Progress",
+                              LanguageCode: 1033,
+                            },
                           },
+                          State: 0,
+                          TransitionData: null,
                         },
-                      },
-                    ],
+                      ],
+                    },
                   },
-                },
-              ],
-            }
-          : { value: [] },
+                ],
+              }
+            : { value: [] },
       ),
     } as any;
     registerAllTools(server, { client, ...stdio() });
@@ -875,7 +879,9 @@ describe("get_picklist_options", () => {
     });
 
     const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.options).toEqual([{ value: 1, label: "In Progress" }]);
+    expect(parsed.options).toEqual([
+      { value: 1, label: "In Progress", state: 0, transitions: null },
+    ]);
     expect(parsed.option_set.name).toBe("opportunity_statuscode");
   });
 
@@ -930,10 +936,12 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
+        entity_logical_name: "contoso_widget",
         attribute_logical_name: "missing_attr",
       }),
-    ).rejects.toThrow(/Choice attribute not found: fundai_x\.missing_attr/);
+    ).rejects.toThrow(
+      /Choice attribute not found: contoso_widget\.missing_attr/,
+    );
   });
 
   it("throws rather than reporting is_global=false when OptionSet is missing", async () => {
@@ -943,7 +951,7 @@ describe("get_picklist_options", () => {
     const client = {
       get: vi.fn(async (url: string) =>
         url.includes("PicklistAttributeMetadata")
-          ? { value: [{ LogicalName: "fundai_status" }] }
+          ? { value: [{ LogicalName: "contoso_stage" }] }
           : { value: [] },
       ),
     } as any;
@@ -951,10 +959,12 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_status",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_stage",
       }),
-    ).rejects.toThrow(/OptionSet metadata missing for fundai_x\.fundai_status/);
+    ).rejects.toThrow(
+      /OptionSet metadata missing for contoso_widget\.contoso_stage/,
+    );
   });
 
   it("propagates a failing cast instead of reporting the column as not found", async () => {
@@ -973,8 +983,8 @@ describe("get_picklist_options", () => {
 
     await expect(
       server.tools.get("get_picklist_options")!.handler({
-        entity_logical_name: "fundai_x",
-        attribute_logical_name: "fundai_status",
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_stage",
       }),
     ).rejects.toThrow(/503/);
   });
@@ -1035,9 +1045,9 @@ describe("get_picklist_options", () => {
       get: vi.fn().mockResolvedValue({
         value: [
           {
-            LogicalName: "fundai_status",
+            LogicalName: "contoso_stage",
             OptionSet: {
-              Name: "fundai_x_fundai_status",
+              Name: "contoso_widget_contoso_stage",
               IsGlobal: false,
               Options: [{ Value: 42, Label: { LocalizedLabels: [] } }],
             },
@@ -1048,14 +1058,329 @@ describe("get_picklist_options", () => {
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("get_picklist_options")!.handler({
-      entity_logical_name: "fundai_x",
-      attribute_logical_name: "fundai_status",
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
     });
 
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.options).toEqual([{ value: 42, label: null }]);
     // MetadataId absent in the payload must degrade to null, not undefined
     expect(parsed.option_set.metadata_id).toBeNull();
+  });
+});
+
+describe("get_picklist_options on a Status column", () => {
+  // One request per concrete choice cast (CHOICE_ATTRIBUTE_CASTS).
+  const CAST_COUNT = 4;
+
+  // The format Dataverse returns in TransitionData, as read in the dev org.
+  const matrix = (...targets: number[]) =>
+    `<allowedtransitions xmlns="http://schemas.microsoft.com/crm/2009/WebServices">${targets
+      .map((t) => `<allowedtransition sourcestatusid="1" tostatusid="${t}" />`)
+      .join("")}</allowedtransitions>`;
+
+  const statusOption = (
+    value: number,
+    state: number,
+    transitionData: string | null,
+  ) => ({
+    Value: value,
+    Label: { UserLocalizedLabel: { Label: `Reason ${value}` } },
+    State: state,
+    TransitionData: transitionData,
+  });
+
+  // Only the Status cast returns the row; the table answers the second request.
+  function statusClient(
+    options: unknown[],
+    table: unknown = { EnforceStateTransitions: true },
+  ) {
+    return {
+      get: vi.fn(async (url: string) => {
+        if (url.includes("EnforceStateTransitions")) {
+          if (table instanceof Error) throw table;
+          return table;
+        }
+        return url.includes("StatusAttributeMetadata")
+          ? {
+              value: [
+                {
+                  LogicalName: "statuscode",
+                  OptionSet: {
+                    Name: "contoso_ticket_statuscode",
+                    IsGlobal: false,
+                    MetadataId: "44444444-4444-4444-4444-444444444444",
+                    Options: options,
+                  },
+                },
+              ],
+            }
+          : { value: [] };
+      }),
+    } as any;
+  }
+
+  async function read(client: any) {
+    const server = createMockServer();
+    registerAllTools(server, { client, ...stdio() });
+    const result = await server.tools.get("get_picklist_options")!.handler({
+      entity_logical_name: "contoso_ticket",
+      attribute_logical_name: "statuscode",
+    });
+    return JSON.parse(result.content[0].text);
+  }
+
+  it("returns state and transitions per option and the table's enforcement", async () => {
+    const client = statusClient([
+      // Transition 1 → 3 leads to a status reason of another state.
+      statusOption(1, 0, matrix(2, 3)),
+      statusOption(2, 0, matrix(1)),
+      // Enforcement on and no transitions: no move from here.
+      statusOption(3, 1, ""),
+    ]);
+
+    const parsed = await read(client);
+
+    expect(parsed).toEqual({
+      option_set: {
+        name: "contoso_ticket_statuscode",
+        is_global: false,
+        metadata_id: "44444444-4444-4444-4444-444444444444",
+      },
+      enforce_state_transitions: true,
+      options: [
+        { value: 1, label: "Reason 1", state: 0, transitions: [2, 3] },
+        { value: 2, label: "Reason 2", state: 0, transitions: [1] },
+        { value: 3, label: "Reason 3", state: 1, transitions: [] },
+      ],
+    });
+    const urls: string[] = client.get.mock.calls.map((c: unknown[]) => c[0]);
+    const tableUrl = urls.find((u) => u.includes("EnforceStateTransitions"))!;
+    expect(tableUrl.slice(0, tableUrl.indexOf("?"))).toBe(
+      "/EntityDefinitions(LogicalName='contoso_ticket')",
+    );
+    expect(
+      new URLSearchParams(tableUrl.slice(tableUrl.indexOf("?") + 1)).get(
+        "$select",
+      ),
+    ).toBe("EnforceStateTransitions");
+    expect(urls).toHaveLength(CAST_COUNT + 1);
+  });
+
+  it("reads a null TransitionData and an empty matrix as [] when enforcement is on", async () => {
+    const parsed = await read(
+      statusClient([
+        statusOption(1, 0, null),
+        statusOption(2, 0, '<allowedtransitions xmlns="x"/>'),
+      ]),
+    );
+    expect(parsed.options.map((o: any) => o.transitions)).toEqual([[], []]);
+  });
+
+  it("returns null transitions when enforcement is off, and still lists a matrix the option holds", async () => {
+    const parsed = await read(
+      statusClient(
+        [
+          statusOption(1, 0, null),
+          statusOption(2, 0, ""),
+          statusOption(3, 1, matrix(1)),
+        ],
+        { EnforceStateTransitions: false },
+      ),
+    );
+    expect(parsed.enforce_state_transitions).toBe(false);
+    expect(parsed.options.map((o: any) => o.transitions)).toEqual([
+      null,
+      null,
+      [1],
+    ]);
+  });
+
+  it("reads single quotes and spaces around = in TransitionData", async () => {
+    const parsed = await read(
+      statusClient([
+        statusOption(
+          1,
+          0,
+          "<allowedtransitions xmlns='x'><allowedtransition sourcestatusid = '1' tostatusid = '2'/></allowedtransitions>",
+        ),
+      ]),
+    );
+    expect(parsed.options[0].transitions).toEqual([2]);
+  });
+
+  it("skips whitespace and comments between the transitions", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const parsed = await read(
+      statusClient([
+        statusOption(
+          1,
+          0,
+          '<allowedtransitions xmlns="http://schemas.microsoft.com/crm/2009/WebServices">\n  <!-- note -->\n  <allowedtransition sourcestatusid="1" tostatusid="2" />\n  <allowedtransition sourcestatusid="1" tostatusid="3" />\n</allowedtransitions>',
+        ),
+      ]),
+    );
+    expect(parsed.options[0].transitions).toEqual([2, 3]);
+    expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
+  });
+
+  it.each([
+    [
+      "an unclosed tag",
+      '<allowedtransitions xmlns="x"><allowedtransition tostatusid="2">',
+      /Status option 1: TransitionData is not valid XML/,
+    ],
+    [
+      "text that is not XML",
+      "not xml",
+      /Status option 1: TransitionData is not valid XML/,
+    ],
+    [
+      "another root element",
+      '<transitions><allowedtransition tostatusid="2"/></transitions>',
+      /root element 'transitions'/,
+    ],
+    [
+      "a non-numeric tostatusid",
+      '<allowedtransitions><allowedtransition tostatusid="two"/></allowedtransitions>',
+      /without a numeric tostatusid: 'two'/,
+    ],
+    [
+      "a missing tostatusid",
+      '<allowedtransitions><allowedtransition sourcestatusid="1"/></allowedtransitions>',
+      /without a numeric tostatusid/,
+    ],
+    [
+      "a child element of another name",
+      '<allowedtransitions><transition tostatusid="2"/></allowedtransitions>',
+      /element 'transition' under allowedtransitions/,
+    ],
+    [
+      "an allowedtransition nested below another element",
+      '<allowedtransitions><x><allowedtransition tostatusid="2"/></x></allowedtransitions>',
+      /element 'x' under allowedtransitions/,
+    ],
+    [
+      "an unquoted attribute value, which xmldom only warns about",
+      "<allowedtransitions><allowedtransition tostatusid=2 /></allowedtransitions>",
+      /TransitionData is not valid XML/,
+    ],
+    [
+      "text under the root",
+      "<allowedtransitions>corrupt</allowedtransitions>",
+      /text or other content under allowedtransitions/,
+    ],
+    [
+      "a CDATA section under the root",
+      "<allowedtransitions><![CDATA[2]]></allowedtransitions>",
+      /text or other content under allowedtransitions/,
+    ],
+  ])(
+    "fails on %s in TransitionData instead of returning []",
+    async (_, data, error) => {
+      const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+      await expect(
+        read(statusClient([statusOption(1, 0, data)])),
+      ).rejects.toThrow(error);
+      // xmldom prints parse errors through console.error unless told not to.
+      expect(stderr).not.toHaveBeenCalled();
+      stderr.mockRestore();
+    },
+  );
+
+  // An explicit null follows the rule above; a property that did not arrive at
+  // all would otherwise read as "no move from here" on an enforced table.
+  it("fails when a Status option has no TransitionData property at all", async () => {
+    const { TransitionData: _, ...option } = statusOption(1, 0, null);
+    await expect(read(statusClient([option]))).rejects.toThrow(
+      /Status option 1: TransitionData missing/,
+    );
+  });
+
+  it("fails when a Status option has no numeric State", async () => {
+    const { State: _, ...option } = statusOption(1, 0, null);
+    await expect(read(statusClient([option]))).rejects.toThrow(
+      /Status option 1: State missing/,
+    );
+  });
+
+  it("fails when the EnforceStateTransitions request fails", async () => {
+    const failure = new Error("Dataverse API error (503): service unavailable");
+    await expect(
+      read(statusClient([statusOption(1, 0, null)], failure)),
+    ).rejects.toBe(failure);
+  });
+
+  it("fails rather than guessing when EnforceStateTransitions is not a boolean", async () => {
+    await expect(
+      read(statusClient([statusOption(1, 0, null)], { MetadataId: "x" })),
+    ).rejects.toThrow(
+      /EnforceStateTransitions missing for contoso_ticket — cannot tell/,
+    );
+  });
+
+  it("leaves a non-Status choice column unchanged and sends no request for the table", async () => {
+    const client = {
+      get: vi.fn(async (url: string) =>
+        url.includes("PicklistAttributeMetadata") &&
+        !url.includes("MultiSelect")
+          ? {
+              value: [
+                {
+                  LogicalName: "contoso_priority",
+                  OptionSet: {
+                    Name: "contoso_ticket_contoso_priority",
+                    IsGlobal: false,
+                    MetadataId: "55555555-5555-5555-5555-555555555555",
+                    // Even if an option carried them, only a Status column reads them.
+                    Options: [statusOption(1, 0, matrix(2))],
+                  },
+                },
+              ],
+            }
+          : { value: [] },
+      ),
+    } as any;
+
+    const parsed = await read(client);
+
+    expect(parsed).toEqual({
+      option_set: {
+        name: "contoso_ticket_contoso_priority",
+        is_global: false,
+        metadata_id: "55555555-5555-5555-5555-555555555555",
+      },
+      options: [{ value: 1, label: "Reason 1" }],
+    });
+    expect(client.get).toHaveBeenCalledTimes(CAST_COUNT);
+    for (const [url] of client.get.mock.calls) {
+      expect(url).not.toContain("EnforceStateTransitions");
+    }
+  });
+
+  it("sends no request for the table when reading a Global OptionSet", async () => {
+    const server = createMockServer();
+    const client = {
+      get: vi.fn().mockResolvedValue({
+        Name: "contoso_set",
+        IsGlobal: true,
+        Options: [
+          { Value: 1, Label: { UserLocalizedLabel: { Label: "One" } } },
+        ],
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const result = await server.tools.get("get_picklist_options")!.handler({
+      option_set_name: "contoso_set",
+    });
+
+    expect(client.get).toHaveBeenCalledTimes(1);
+    expect(Object.keys(JSON.parse(result.content[0].text))).toEqual([
+      "option_set",
+      "options",
+    ]);
   });
 });
 

@@ -334,6 +334,9 @@ export function resultFields(
     // carries no count.
     case "list_record_documents":
       return countOf(result, "files");
+    // The groups, one row each: the rows counted are never known.
+    case "aggregate_records":
+      return countOf(result, "rows");
     case "download_record_document": {
       const size = (firstText(result) as Record<string, unknown>)?.size;
       return typeof size === "number" ? { size } : {};

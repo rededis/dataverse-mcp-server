@@ -184,7 +184,7 @@ export function registerPicklistWriteTools(
         return deleteAfterConfirm(ctx, {
           target: `option ${params.value} from ${where}`,
           ask: async () => {
-            const optionSet = await readOptionSet(client, params);
+            const { optionSet } = await readOptionSet(client, params);
             const option = (optionSet.Options ?? [])
               .map(flattenOption)
               .find((o) => o.value === params.value);

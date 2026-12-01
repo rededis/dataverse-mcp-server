@@ -107,7 +107,7 @@ configuration (#72, #77):
 | Group | Tools |
 |---|---|
 | `metadata-read` | `list_entities`, `get_entity_metadata`, `get_picklist_options`, `list_entity_keys`, `get_attribute_metadata` |
-| `data-read` | `query_records`, `get_record` |
+| `data-read` | `query_records`, `get_record`, `aggregate_records` |
 | `data-write` | `create_record`, `update_record`, `delete_record` |
 | `actions` | `invoke_action` |
 | `functions` | `invoke_function` |
@@ -514,7 +514,8 @@ line is built:
   `reason`, and `token` for an expired one) or `origin-refused`.
 - `records` is how many records a call returned. A tool whose result is a
   list of its own counts that list: the options of `get_picklist_options`,
-  the files of `list_record_documents`. A result without such a list, like
+  the files of `list_record_documents`, the groups of `aggregate_records`
+  (#212). A result without such a list, like
   the sentence `list_record_documents` gives for a record without a
   document folder, has no `records`. _Added 2026-11-28 (#200)._
 - `dataverseRequests` counts HTTP requests sent to Dataverse, resends after

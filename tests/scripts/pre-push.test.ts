@@ -22,8 +22,9 @@ import {
 
 // The pre-push hook (#167) against a real git push to a local bare
 // repository. Betterleaks itself is replaced by a stub that records what it
-// was given: the tests cover which commits the hook hands over and what it
-// does with the result, not the rules, which CI runs for real.
+// was given: the tests cover which commits the hook hands over, the term rule
+// it builds (#231) and what it does with the result, not the rules, which CI
+// runs for real.
 
 const REPO = resolve(__dirname, "../..");
 
@@ -31,7 +32,23 @@ const REPO = resolve(__dirname, "../..");
 // a PATH with these alone, each as a wrapper around the one found on this
 // machine: wherever they are installed, and whatever else is installed next
 // to them, the stub or its absence is what the hook finds.
-const TOOLS = ["git", "sh", "bash", "cat"];
+const TOOLS = [
+  "git",
+  "sh",
+  "bash",
+  "cat",
+  "mktemp",
+  "cp",
+  "sed",
+  "paste",
+  "awk",
+  "rm",
+  "grep",
+];
+
+// The tools the hook checks for before it scans.
+const REQUIRED = ["betterleaks", "bash"] as const;
+type Required = (typeof REQUIRED)[number];
 
 /** The absolute path of a command on this process's PATH. */
 function locate(command: string): string {
@@ -42,18 +59,51 @@ function locate(command: string): string {
   throw new Error(`${command} is not on PATH`);
 }
 
+// What the stub prints besides the report, as Betterleaks prints the rule
+// or the matched line. It must never reach the output.
+const SECRET = "LEAKED-TEXT";
+
+// The commit of a finding in a diff, as the stub reports it.
+const FINDING_COMMIT = "c0ffee";
+
 const STUB = `#!/bin/sh
 # Stands in for betterleaks: appends its arguments and, for the stdin scan,
-# its input to $STUB_LOG. Exits 1 for the scan named in $STUB_FAILS (git,
-# stdin or both).
+# its input to $STUB_LOG. Fails the scan named in $STUB_FAILS (git, stdin or
+# both) with exit 3 and a finding at line $STUB_LINE of commit
+# $STUB_COMMIT, written by the report template, its fields filled in by sed
+# for a single finding. With $STUB_BROKEN set, a scan fails as on an invalid
+# regex: exit 1, quoting the text of the rule. It also records the term rule
+# of its config.
 echo "args: $*" >> "$STUB_LOG"
 scan=git
+report=
+template=
+config=
+prev=
 for arg in "$@"; do
   [ "$arg" = stdin ] && scan=stdin && cat >> "$STUB_LOG"
+  [ "$prev" = --report-path ] && report=$arg
+  [ "$prev" = --report-template ] && template=$arg
+  [ "$prev" = --config ] && config=$arg
+  prev=$arg
 done
+if [ -n "$STUB_BROKEN" ]; then
+  echo "invalid regex ${SECRET}"
+  echo "invalid regex ${SECRET}" >&2
+  exit 1
+fi
+sed -n '/^id = "private-term"$/,/^regex/s/^regex/term rule: regex/p' "$config" >> "$STUB_LOG"
 case "$STUB_FAILS" in
-  "$scan" | both) exit 1 ;;
+  "$scan" | both)
+    echo "${SECRET}"
+    echo "${SECRET}" >&2
+    sed -e 's/{{ range \\. }}//' -e 's/{{ end }}//' \\
+      -e 's/{{ \\.RuleID }}/private-term/' -e 's/{{ \\.File }}/f.txt/' \\
+      -e "s/{{ \\.StartLine }}/$STUB_LINE/" -e "s/{{ \\.Commit }}/$STUB_COMMIT/" \\
+      "$template" > "$report"
+    exit 3 ;;
 esac
+: > "$report"
 exit 0
 `;
 
@@ -80,18 +130,21 @@ function git(
   {
     missing,
     failingScan = "none",
+    findingLine = 1,
+    broken = false,
     cwd = work,
   }: {
-    missing?: "betterleaks" | "bash";
+    missing?: Required;
     failingScan?: Scan;
+    findingLine?: number;
+    broken?: boolean;
     cwd?: string;
   } = {},
 ): { status: number; stdout: string; stderr: string } {
-  const path = {
-    betterleaks: [toolsDir],
-    bash: [stubDir, toolsWithoutBashDir],
-    none: [stubDir, toolsDir],
-  }[missing ?? "none"];
+  const path =
+    missing === "betterleaks"
+      ? [toolsDir]
+      : [stubDir, missing === "bash" ? toolsWithoutBashDir : toolsDir];
   const result = spawnSync(join(toolsDir, "git"), args, {
     cwd,
     env: {
@@ -100,6 +153,9 @@ function git(
       GIT_CONFIG_NOSYSTEM: "1",
       STUB_LOG: log,
       STUB_FAILS: failingScan,
+      STUB_LINE: String(findingLine),
+      STUB_COMMIT: FINDING_COMMIT,
+      STUB_BROKEN: broken ? "1" : "",
     },
     encoding: "utf8",
   });
@@ -155,18 +211,41 @@ function stubLog(): string {
   }
 }
 
-/** The stub's argument lines for the commit diff scan. */
-function diffScans(): string[] {
+/**
+ * The stub's argument lines for the commit diff scans: the host and ID
+ * scan's, with the rules file as it is, or the GUID and term scan's, with a
+ * copy.
+ */
+function diffScans(scan: "hosts" | "terms" = "hosts"): string[] {
   return stubLog()
     .split("\n")
-    .filter((line) => line.startsWith("args: ") && line.includes(" git . "));
+    .filter(
+      (line) =>
+        line.startsWith("args: ") &&
+        line.includes(" git . ") &&
+        line.includes("--config .betterleaks.toml ") === (scan === "hosts"),
+    );
+}
+
+/** Writes the term list the hook reads, in the git directory. */
+function writeTerms(content: string): void {
+  writeFileSync(join(work, ".git/private-terms"), content);
+}
+
+/** Sets the scan script's boundary to a commit of the test repository. */
+function setBoundary(sha: string): void {
+  const script = join(work, "scripts/scan-commits.sh");
+  const text = readFileSync(script, "utf8");
+  const replaced = text.replace(/^BOUNDARY=[0-9a-f]{40}$/m, `BOUNDARY=${sha}`);
+  if (replaced === text) throw new Error("no BOUNDARY line in the script");
+  writeFileSync(script, replaced);
 }
 
 beforeAll(() => {
   sandbox = mkdtempSync(join(tmpdir(), "dataverse-mcp-pre-push-tools-"));
   toolsDir = join(sandbox, "tools");
-  toolsWithoutBashDir = join(sandbox, "tools-without-bash");
   stubDir = join(sandbox, "bin");
+  toolsWithoutBashDir = join(sandbox, "tools-without-bash");
   for (const dir of [toolsDir, toolsWithoutBashDir, stubDir]) mkdirSync(dir);
   for (const tool of TOOLS) {
     const wrapper = `#!/bin/sh\nexec "${locate(tool)}" "$@"\n`;
@@ -353,7 +432,155 @@ describe.skipIf(process.platform === "win32")(
       ]);
     });
 
-    for (const missing of ["betterleaks", "bash"] as const) {
+    it("builds the term rule from the list in the git directory", () => {
+      writeTerms("# a comment\n\n  # another\nzorblax\r\n  qux[0-9]+  \n");
+      commit("first");
+
+      const push = git(["push", "origin", "main"]);
+
+      expect(push.status).toBe(0);
+      expect(push.stderr).not.toContain("private-terms does not exist");
+      expect(push.stderr).not.toContain("the term rule is left out");
+      expect(stubLog()).toContain(
+        "term rule: regex = '''(?i)(?:(?:zorblax)|(?:qux[0-9]+))'''",
+      );
+      expect(diffScans("terms")).toEqual([
+        expect.stringContaining(
+          "--enable-rule guid --enable-rule private-term",
+        ),
+      ]);
+      // The boundary commit is not in this repository.
+      expect(push.stderr).toContain("is not in this clone");
+    });
+
+    it("leaves the term rule out with a hint when there is no list", () => {
+      commit("first");
+
+      const push = git(["push", "origin", "main"]);
+
+      expect(push.status).toBe(0);
+      expect(push.stderr).toMatch(/pre-push: .*private-terms does not exist/);
+      expect(push.stderr).toContain("the term rule is left out");
+      expect(stubLog()).not.toContain("term rule:");
+      expect(diffScans("terms")).toEqual([
+        expect.stringContaining("--enable-rule guid --redact"),
+      ]);
+    });
+
+    it("leaves the term rule out when the list holds only comments and blank lines", () => {
+      writeTerms("# a comment\n\n   \n");
+      commit("first");
+
+      const push = git(["push", "origin", "main"]);
+
+      expect(push.status).toBe(0);
+      expect(push.stderr).not.toContain("private-terms does not exist");
+      expect(push.stderr).toContain("the term rule is left out");
+      expect(stubLog()).not.toContain("term rule:");
+    });
+
+    it("prints the file, line and commit of a finding in a diff, not its text", () => {
+      writeTerms("zorblax\n");
+      commit("first");
+
+      const push = git(["push", "origin", "main"], { failingScan: "git" });
+
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        `scan-commits: private-term in f.txt:1, commit ${FINDING_COMMIT}`,
+      );
+      expect(push.stdout + push.stderr).not.toContain(SECRET);
+      expect(remoteBranches()).toEqual([]);
+    });
+
+    it("prints the commit and line of a finding in a message, not its text", () => {
+      writeTerms("zorblax\n");
+      // In the stream the scan reads: commit <sha>, subject, blank, body.
+      const sha = commit("subject\n\nbody");
+
+      const push = git(["push", "origin", "main"], {
+        failingScan: "stdin",
+        findingLine: 4,
+      });
+
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        `scan-commits: private-term in the message of commit ${sha}, line 3`,
+      );
+      expect(push.stdout + push.stderr).not.toContain(SECRET);
+    });
+
+    it("prints only its own line when the GUID and term scan cannot run", () => {
+      writeTerms("zorblax(\n");
+      commit("first");
+
+      const push = git(["push", "origin", "main"], { broken: true });
+
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        "scan-commits: the GUID and term scan could not run (exit 1)",
+      );
+      expect(push.stdout + push.stderr).not.toContain(SECRET);
+      expect(remoteBranches()).toEqual([]);
+    });
+
+    it("scans GUIDs and terms only after the boundary, hosts in every commit", () => {
+      const first = commit("first");
+      const second = commit("second");
+      setBoundary(first);
+      const elsewhere = join(tmp, "elsewhere.git");
+      mustGit(["init", "--quiet", "--bare", elsewhere], tmp);
+
+      const push = git(["push", elsewhere, "main"]);
+
+      expect(push.status).toBe(0);
+      expect(push.stderr).not.toContain("is not in this clone");
+      expect(diffScans("hosts")).toEqual([
+        expect.stringMatching(
+          new RegExp(`--log-opts=--diff-merges=first-parent ${second}$`),
+        ),
+      ]);
+      expect(diffScans("terms")).toEqual([
+        expect.stringMatching(
+          new RegExp(
+            `--log-opts=--diff-merges=first-parent \\^${first} ${second}$`,
+          ),
+        ),
+      ]);
+    });
+
+    it("keeps the boundary out of the commits a push to a named remote excludes", () => {
+      const first = pushedMain();
+      setBoundary(first);
+      const second = commit("second");
+
+      expect(git(["push", "origin", "main"]).status).toBe(0);
+
+      expect(diffScans("terms")).toEqual([
+        expect.stringContaining(
+          `--log-opts=--diff-merges=first-parent ^${first} ${second} --not --remotes=origin`,
+        ),
+      ]);
+    });
+
+    it("reads the list of the main checkout from a worktree", () => {
+      // The worktree checks out the hook and the script: they are committed.
+      mustGit(["add", ".husky", "hooks", "scripts", ".betterleaks.toml"]);
+      commit("tools");
+      const worktree = join(tmp, "worktree");
+      mustGit(["worktree", "add", "--quiet", "-b", "side", worktree]);
+      writeTerms("zorblax\n");
+      mustGit(["commit", "--allow-empty", "-m", "side"], worktree);
+
+      const push = git(["push", "origin", "side"], { cwd: worktree });
+
+      expect(push.status).toBe(0);
+      expect(stubLog()).toContain(
+        "term rule: regex = '''(?i)(?:(?:zorblax))'''",
+      );
+    });
+
+    for (const missing of REQUIRED) {
       it(`lets the push through with a warning when ${missing} is missing`, () => {
         commit("first");
 

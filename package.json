@@ -1,6 +1,6 @@
 {
   "name": "@rededis/dataverse-mcp-server",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "description": "MCP server for Microsoft Dataverse API",
   "main": "dist/index.js",
   "bin": {
@@ -58,6 +58,7 @@
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@xmldom/xmldom": "^0.9.12",
     "dotenv": "^18.0.9",
     "zod": "^4.6.7"
   },
@@ -65,12 +66,12 @@
     "@biomejs/biome": "^2.6.4",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/coverage-v8": "5.1.1",
     "esbuild": "0.28.2",
     "husky": "^9.1.7",
-    "knip": "6.45.1",
+    "knip": "6.48.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   }
 }

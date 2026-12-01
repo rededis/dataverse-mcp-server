@@ -28,7 +28,7 @@ const EXPECTED_GROUPS = {
     "list_entity_keys",
     "get_attribute_metadata",
   ],
-  "data-read": ["query_records", "get_record"],
+  "data-read": ["query_records", "get_record", "aggregate_records"],
   "data-write": ["create_record", "update_record", "delete_record"],
   actions: ["invoke_action"],
   functions: ["invoke_function"],

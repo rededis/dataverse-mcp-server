@@ -20,6 +20,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 | `get_attribute_metadata` | Get the definition of one column with its type-specific limits (`MaxLength`, `MinValue`/`MaxValue`, `Format`, …) |
 | `query_records` | Query records with OData $filter, $select, $orderby, $expand, and either $top or a page size; a result longer than one page returns a cursor for the next page |
 | `get_record` | Get a single record by ID |
+| `aggregate_records` | Count, sum, average, min and max of records, grouped by columns and by year, quarter, month, week or day of a date, computed by Dataverse (at most 50,000 rows and one page of groups per query: 5000, or 500 on an elastic table) |
 | `create_record` | Create a record |
 | `update_record` | Update a record |
 | `delete_record` | Delete a record, after the user confirms where the client supports elicitation (disabled by default, see [Safety](#safety)) |
@@ -66,7 +67,7 @@ Verify the result with `get_picklist_options`: a bound column reports `is_global
 ### Picklist option management
 | Tool | Description |
 |------|-------------|
-| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]` |
+| `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]`; for a Status column also each option's `state` and `transitions` (the status transition matrix) |
 | `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`) |
 | `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`) |
 | `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`), after the user confirms where the client supports elicitation (disabled by default, see [Safety](#safety)) |
@@ -80,9 +81,9 @@ Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a
 ```jsonc
 {
   "option_set": {
-    "name": "fundai_source",
+    "name": "contoso_origin",
     "is_global": true,                                   // bound to a shared Global OptionSet
-    "metadata_id": "ea6ab542-9c2e-f111-88b3-00224805d253"
+    "metadata_id": "77777777-7777-7777-7777-777777777777"
   },
   "options": [ { "value": 909890000, "label": "Website" }, /* … */ ]
 }
@@ -96,11 +97,31 @@ The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` 
 
 ```jsonc
 {
-  "LogicalName": "fundai_source",
+  "LogicalName": "contoso_origin",
   "AttributeType": "Picklist",
-  "option_set": { "name": "fundai_source", "is_global": true, "metadata_id": "ea6ab542-…", "option_count": 6 }
+  "option_set": { "name": "contoso_origin", "is_global": true, "metadata_id": "77777777-…", "option_count": 6 }
 }
 ```
+
+#### Status transitions
+
+A table can restrict which status reason a record may move to. For a Status column (`statuscode`), `get_picklist_options` returns that matrix: `enforce_state_transitions` (the table's `EnforceStateTransitions`) next to `options`, and on each option its `state` (the `statecode` value it belongs to) and `transitions` (the status reason values a record may move to from it):
+
+```jsonc
+{
+  "option_set": { "name": "contoso_ticket_statuscode", "is_global": false, "metadata_id": "…" },
+  "enforce_state_transitions": true,
+  "options": [
+    { "value": 1, "label": "New", "state": 0, "transitions": [2, 3] },
+    { "value": 2, "label": "In Progress", "state": 0, "transitions": [3] },
+    { "value": 3, "label": "Closed", "state": 1, "transitions": [] }
+  ]
+}
+```
+
+`transitions: []` means no move from that status reason is allowed. When `enforce_state_transitions` is `false`, the matrix does not apply, whatever `transitions` holds: `null`, or a list the option still stores. A transition may lead to a status reason of another state. To get one record's allowed transitions, read its `statuscode` with `get_record`, then take that option's `transitions`. When `update_record` refuses a status change with `0x8004f00e` ("does not have valid status code"), the transition may be one the matrix forbids.
+
+Other choice columns return no `state`, `transitions` or `enforce_state_transitions`.
 
 ### Actions & functions
 | Tool | Description |
@@ -250,7 +271,7 @@ npm install
 npm run build
 ```
 
-CI runs `npm run check` (lint, typecheck, tests with coverage, both builds); the pre-commit hook runs only `npm run lint` and `npm run typecheck`. CI also runs `npm run knip`, which fails on unused or unresolved code and dependencies and duplicate exports in `src/` ([Knip](https://knip.dev)); tests and scripts are not checked. An export that only a test uses is tested through the public entry instead; a pure function tested case by case may keep its export, marked `@internal` with the reason. The pre-push hook scans the commits being pushed for environment hosts and tenant or client IDs with [Betterleaks](https://github.com/betterleaks/betterleaks), if it is installed (`brew install betterleaks`, or the release binary); without it the push goes through with a warning and CI runs the scan. A git client that runs hooks with its own `PATH` may not find an installed Betterleaks; husky reads `~/.config/husky/init.sh`, where `PATH` can be set.
+CI runs `npm run check` (lint, typecheck, tests with coverage, both builds); the pre-commit hook runs only `npm run lint` and `npm run typecheck`. CI also runs `npm run knip`, which fails on unused or unresolved code and dependencies and duplicate exports in `src/` ([Knip](https://knip.dev)); tests and scripts are not checked. An export that only a test uses is tested through the public entry instead; a pure function tested case by case may keep its export, marked `@internal` with the reason. The pre-push hook scans the commits being pushed for environment hosts and tenant or client IDs with [Betterleaks](https://github.com/betterleaks/betterleaks), if it is installed (`brew install betterleaks`, or the release binary); without it the push goes through with a warning and CI runs the scan. The same scan flags any GUID but a placeholder built from repeated digits (`11111111-1111-1111-1111-111111111111`), and the maintainer's private terms, read from `private-terms` in the git directory (`git rev-parse --git-common-dir`), one term or regex per line; without that file the terms are not checked before the push, only in CI. A git client that runs hooks with its own `PATH` may not find an installed Betterleaks; husky reads `~/.config/husky/init.sh`, where `PATH` can be set.
 
 A new git worktree gets dependencies of its own: the post-checkout hook runs `npm ci` in it. Without them, Node would take packages from the checkout that holds the worktree, so the tests and the pre-commit hook stop with "run npm ci" instead.
 

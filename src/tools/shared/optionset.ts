@@ -59,6 +59,10 @@ export function localizedLabel(label: OptionLabel | undefined): string | null {
 export interface RawOption {
   Value: number;
   Label?: OptionLabel;
+  // Status Reason options (StatusOptionMetadata) only: the statecode the option
+  // belongs to, and its transitions (see status-transitions.ts).
+  State?: number | null;
+  TransitionData?: string | null;
 }
 
 export interface RawOptionSet {
@@ -124,13 +128,14 @@ export function assertLocationNames(location: PicklistLocation): void {
 /**
  * The OptionSet at a location validatePicklistLocation accepted, with its
  * options: a Global one by name, or the one a choice column holds. One that
- * does not exist is an error. Shared by get_picklist_options and the
+ * does not exist is an error. `status` is true for a Status column's set,
+ * which is always local to its table. Shared by get_picklist_options and the
  * question delete_picklist_option asks.
  */
 export async function readOptionSet(
   client: { get(path: string): Promise<unknown> },
   location: PicklistLocation,
-): Promise<RawOptionSet> {
+): Promise<{ optionSet: RawOptionSet; status: boolean }> {
   assertLocationNames(location);
   if (location.option_set_name) {
     const escaped = escapeODataString(location.option_set_name);
@@ -140,9 +145,10 @@ export async function readOptionSet(
     // Dataverse rejects $filter on /GlobalOptionSetDefinitions (405), so address by alternate key (Name).
     // Cast to OptionSetMetadata — Options lives on the derived type, not the base GlobalOptionSetDefinition.
     try {
-      return (await client.get(
+      const optionSet = (await client.get(
         `/GlobalOptionSetDefinitions(Name='${escaped}')/Microsoft.Dynamics.CRM.OptionSetMetadata${query}`,
       )) as RawOptionSet;
+      return { optionSet, status: false };
     } catch (err) {
       if (isNotFound(err)) {
         throw globalOptionSetNotFound(location.option_set_name);
@@ -180,7 +186,10 @@ export async function readOptionSet(
       `OptionSet metadata missing for ${entity}.${attr} — cannot tell whether it is Local or Global`,
     );
   }
-  return row.OptionSet;
+  return {
+    optionSet: row.OptionSet,
+    status: row.cast === STATUS_ATTRIBUTE_CAST,
+  };
 }
 
 interface ChoiceAttributeRow {
@@ -201,6 +210,17 @@ function castRequests(
   }));
 }
 
+// Typed as a member of the list, so a rename there that misses this one fails
+// to compile instead of quietly dropping the Status branch.
+export const STATUS_ATTRIBUTE_CAST: (typeof CHOICE_ATTRIBUTE_CASTS)[number] =
+  "Microsoft.Dynamics.CRM.StatusAttributeMetadata";
+
+export interface CastChoiceAttributeRow extends ChoiceAttributeRow {
+  // The cast that returned the row, which is the column's type: the row itself
+  // does not say whether it is a Status column.
+  cast: (typeof CHOICE_ATTRIBUTE_CASTS)[number];
+}
+
 // Fans the same query out across every concrete choice cast and concatenates the
 // rows. A cast that does not match simply returns an empty collection rather than
 // an error, so the caller can treat "no rows at all" as "not a choice column".
@@ -212,11 +232,13 @@ async function fetchChoiceAttributes(
   client: { get(path: string): Promise<unknown> },
   attributesPath: string,
   query: string,
-): Promise<ChoiceAttributeRow[]> {
+): Promise<CastChoiceAttributeRow[]> {
   const responses = await Promise.all(
-    castRequests(client, attributesPath, query).map((r) => r.request),
+    castRequests(client, attributesPath, query).map(async ({ cast, request }) =>
+      ((await request).value ?? []).map((row) => ({ ...row, cast })),
+    ),
   );
-  return responses.flatMap((r) => r.value ?? []);
+  return responses.flat();
 }
 
 export interface ChoiceAttributeFanOut {

@@ -19,8 +19,8 @@ describe("picklist location XOR validation", () => {
 
       await expect(
         server.tools.get(name)!.handler({
-          entity_logical_name: "fundai_x",
-          attribute_logical_name: "fundai_status",
+          entity_logical_name: "contoso_widget",
+          attribute_logical_name: "contoso_stage",
           option_set_name: "MyGlobalSet",
           label: "L",
           value: 1,
@@ -45,7 +45,7 @@ describe("picklist location XOR validation", () => {
 
       await expect(
         server.tools.get(name)!.handler({
-          entity_logical_name: "fundai_x",
+          entity_logical_name: "contoso_widget",
           label: "L",
           value: 1,
         }),
