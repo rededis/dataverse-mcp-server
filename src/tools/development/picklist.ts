@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { confirmingDelete, quoted } from "../shared/confirm.js";
+import {
+  assertLocationNames,
+  flattenOption,
+  readOptionSet,
+} from "../shared/optionset.js";
 import {
   LOCATION_SHAPE,
   type PicklistLocation,
@@ -91,6 +97,7 @@ export function registerPicklistWriteTools(
   deps: ToolDeps,
 ): void {
   const { client } = deps;
+  const deleteAfterConfirm = confirmingDelete(deps);
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -162,25 +169,57 @@ export function registerPicklistWriteTools(
       "delete_picklist_option",
       {
         description:
-          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number — warn the user before deleting.",
+          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once.",
         inputSchema: DELETE_PICKLIST_OPTION_INPUT,
       },
-      async (params) => {
+      async (params, ctx) => {
         validatePicklistLocation(params);
-        const body: Record<string, unknown> = { Value: params.value };
-        addLocationToBody(body, params);
-        if (params.solution_unique_name) {
-          body.SolutionUniqueName = params.solution_unique_name;
-        }
-        await client.post("/DeleteOptionValue", body);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Option ${params.value} deleted successfully.`,
-            },
-          ],
-        };
+        const where = params.option_set_name
+          ? `the Global OptionSet ${params.option_set_name}`
+          : `the column ${params.entity_logical_name}.${params.attribute_logical_name}`;
+        // readOptionSet checks the names too, but it runs only when the user
+        // is asked: a client that is not asked, or the accepted retry, gets
+        // the check here.
+        assertLocationNames(params);
+        return deleteAfterConfirm(ctx, {
+          target: `option ${params.value} from ${where}`,
+          ask: async () => {
+            const { optionSet } = await readOptionSet(client, params);
+            const option = (optionSet.Options ?? [])
+              .map(flattenOption)
+              .find((o) => o.value === params.value);
+            if (!option) {
+              throw new Error(`Option ${params.value} not found in ${where}.`);
+            }
+            // A column bound to a Global OptionSet loses the option from
+            // that set, and so does every other column bound to it.
+            const from =
+              optionSet.IsGlobal === true && !params.option_set_name
+                ? `the Global OptionSet ${optionSet.Name ?? "(unnamed)"}, which ${where} uses`
+                : where;
+            const shared =
+              optionSet.IsGlobal === true
+                ? " Every column that uses this option set loses the option."
+                : "";
+            return `Delete the option ${params.value}${quoted(option.label)} from ${from}?${shared} Records that hold this value keep the number, which no longer has a label.`;
+          },
+          run: async () => {
+            const body: Record<string, unknown> = { Value: params.value };
+            addLocationToBody(body, params);
+            if (params.solution_unique_name) {
+              body.SolutionUniqueName = params.solution_unique_name;
+            }
+            await client.post("/DeleteOptionValue", body);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Option ${params.value} deleted successfully.`,
+                },
+              ],
+            };
+          },
+        });
       },
     );
   } else {

@@ -2,6 +2,11 @@
 // get_picklist_options (metadata-read) and by add_attribute / create_entity
 // (development).
 
+import { isNotFound } from "../../errors.js";
+import { buildODataQuery, escapeODataString } from "./odata.js";
+import { assertLogicalName } from "./paths.js";
+import type { PicklistLocation } from "./picklist-location.js";
+
 // OptionSet is declared on EnumAttributeMetadata, not on the base AttributeMetadata
 // that the plain /Attributes collection returns — so reading it always requires a
 // type-cast segment.
@@ -30,12 +35,25 @@ export const CHOICE_ATTRIBUTE_CASTS = [
 // binding signal: verified live, it resolves to the column's own local set for a
 // locally-defined column rather than returning null, so it cannot tell the two
 // cases apart. IsGlobal on the expanded OptionSet is the reliable indicator.
-export const OPTION_SET_IDENTITY_SELECT = "Name,IsGlobal,MetadataId";
+const OPTION_SET_IDENTITY_SELECT = "Name,IsGlobal,MetadataId";
 export const OPTION_SET_EXPAND = `OptionSet($select=${OPTION_SET_IDENTITY_SELECT},Options)`;
 
-interface OptionLabel {
+/** A Dataverse Label: a display name, a description or an option's label. */
+export interface OptionLabel {
   LocalizedLabels?: Array<{ Label?: string; LanguageCode?: number }>;
-  UserLocalizedLabel?: { Label?: string; LanguageCode?: number };
+  UserLocalizedLabel?: { Label?: string; LanguageCode?: number } | null;
+}
+
+/**
+ * The label in the calling user's language, or else the first one there is,
+ * which is the base language's: a label without a translation still shows.
+ */
+export function localizedLabel(label: OptionLabel | undefined): string | null {
+  return (
+    label?.UserLocalizedLabel?.Label ??
+    label?.LocalizedLabels?.[0]?.Label ??
+    null
+  );
 }
 
 export interface RawOption {
@@ -68,11 +86,7 @@ export function flattenOption(opt: RawOption): {
   value: number;
   label: string | null;
 } {
-  const label =
-    opt.Label?.UserLocalizedLabel?.Label ??
-    opt.Label?.LocalizedLabels?.[0]?.Label ??
-    null;
-  return { value: opt.Value, label };
+  return { value: opt.Value, label: localizedLabel(opt.Label) };
 }
 
 // IsGlobal is read from the payload rather than inferred from which branch made
@@ -95,6 +109,89 @@ export function globalOptionSetNotFound(name: string): Error {
   return new Error(`Global OptionSet not found: '${name}'`);
 }
 
+/**
+ * Refuses a name of a location validatePicklistLocation accepted that is not
+ * a logical name: the Global OptionSet's, or the table's and column's.
+ */
+export function assertLocationNames(location: PicklistLocation): void {
+  if (location.option_set_name) {
+    assertLogicalName(location.option_set_name, "option set name");
+    return;
+  }
+  assertLogicalName(location.entity_logical_name ?? "", "entity logical name");
+  assertLogicalName(
+    location.attribute_logical_name ?? "",
+    "attribute logical name",
+  );
+}
+
+/**
+ * The OptionSet at a location validatePicklistLocation accepted, with its
+ * options: a Global one by name, or the one a choice column holds. One that
+ * does not exist is an error. `status` is true for a Status column's set,
+ * which is always local to its table. Shared by get_picklist_options and the
+ * question delete_picklist_option asks.
+ */
+export async function readOptionSet(
+  client: { get(path: string): Promise<unknown> },
+  location: PicklistLocation,
+): Promise<{ optionSet: RawOptionSet; status: boolean }> {
+  assertLocationNames(location);
+  if (location.option_set_name) {
+    const escaped = escapeODataString(location.option_set_name);
+    const query = buildODataQuery({
+      $select: `${OPTION_SET_IDENTITY_SELECT},Options`,
+    });
+    // Dataverse rejects $filter on /GlobalOptionSetDefinitions (405), so address by alternate key (Name).
+    // Cast to OptionSetMetadata — Options lives on the derived type, not the base GlobalOptionSetDefinition.
+    try {
+      const optionSet = (await client.get(
+        `/GlobalOptionSetDefinitions(Name='${escaped}')/Microsoft.Dynamics.CRM.OptionSetMetadata${query}`,
+      )) as RawOptionSet;
+      return { optionSet, status: false };
+    } catch (err) {
+      if (isNotFound(err)) {
+        throw globalOptionSetNotFound(location.option_set_name);
+      }
+      throw err;
+    }
+  }
+  // validatePicklistLocation guarantees both are present when option_set_name is absent
+  const entity = location.entity_logical_name ?? "";
+  const attr = location.attribute_logical_name ?? "";
+  const entityEscaped = escapeODataString(entity);
+  const attrEscaped = escapeODataString(attr);
+  const query = buildODataQuery({
+    $filter: `LogicalName eq '${attrEscaped}'`,
+    $select: "LogicalName",
+    $expand: OPTION_SET_EXPAND,
+  });
+  const rows = await fetchChoiceAttributes(
+    client,
+    `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes`,
+    query,
+  );
+  const [row] = rows;
+  if (!row) {
+    throw new Error(
+      `Choice attribute not found: ${entity}.${attr} — no Choice, Status, State or MultiSelect column with that logical name`,
+    );
+  }
+  // Not defaulted to {}: an absent OptionSet would flatten to
+  // is_global: false, reporting a local set with full confidence on data that
+  // never arrived. is_global is the entire point of get_picklist_options, so
+  // an unknown answer has to fail rather than guess.
+  if (!row.OptionSet) {
+    throw new Error(
+      `OptionSet metadata missing for ${entity}.${attr} — cannot tell whether it is Local or Global`,
+    );
+  }
+  return {
+    optionSet: row.OptionSet,
+    status: row.cast === STATUS_ATTRIBUTE_CAST,
+  };
+}
+
 interface ChoiceAttributeRow {
   LogicalName: string;
   OptionSet?: RawOptionSet;
@@ -115,10 +212,10 @@ function castRequests(
 
 // Typed as a member of the list, so a rename there that misses this one fails
 // to compile instead of quietly dropping the Status branch.
-export const STATUS_ATTRIBUTE_CAST: (typeof CHOICE_ATTRIBUTE_CASTS)[number] =
+const STATUS_ATTRIBUTE_CAST: (typeof CHOICE_ATTRIBUTE_CASTS)[number] =
   "Microsoft.Dynamics.CRM.StatusAttributeMetadata";
 
-export interface CastChoiceAttributeRow extends ChoiceAttributeRow {
+interface CastChoiceAttributeRow extends ChoiceAttributeRow {
   // The cast that returned the row, which is the column's type: the row itself
   // does not say whether it is a Status column.
   cast: (typeof CHOICE_ATTRIBUTE_CASTS)[number];
@@ -131,7 +228,7 @@ export interface CastChoiceAttributeRow extends ChoiceAttributeRow {
 // Rejects if any cast fails. That is required wherever an empty result is given
 // meaning: swallowing a failed Picklist cast would turn a transient error into a
 // confident "not a choice column", which is a wrong answer rather than a failure.
-export async function fetchChoiceAttributes(
+async function fetchChoiceAttributes(
   client: { get(path: string): Promise<unknown> },
   attributesPath: string,
   query: string,

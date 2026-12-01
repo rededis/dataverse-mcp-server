@@ -1,8 +1,14 @@
 import { z } from "zod";
 import type { DataverseClient } from "../../client.js";
 import { DataverseTimeoutError, isNotFound } from "../../errors.js";
+import { confirmingDelete, quoted } from "../shared/confirm.js";
 import { buildODataQuery, escapeODataString } from "../shared/odata.js";
-import { globalOptionSetNotFound } from "../shared/optionset.js";
+import {
+  globalOptionSetNotFound,
+  localizedLabel,
+  type OptionLabel,
+} from "../shared/optionset.js";
+import { assertLogicalName } from "../shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "../types.js";
 
 const ATTRIBUTE_ODATA_TYPE_MAP: Record<string, string> = {
@@ -679,6 +685,7 @@ export function registerSchemaTools(
   deps: ToolDeps,
 ): void {
   const { client } = deps;
+  const deleteAfterConfirm = confirmingDelete(deps);
   // stdio only: the development tools delete all or nothing.
   const allowDelete = deps.permissions?.delete === "*";
   server.registerTool(
@@ -1036,23 +1043,37 @@ export function registerSchemaTools(
       "delete_attribute",
       {
         description:
-          "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Confirm with the user before calling. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
+          "Permanently delete a column (attribute) from a Dataverse table. ⚠️ DESTROYS the data stored in that column across ALL records, recoverable only from a full environment backup. Before deleting, the server asks the user to confirm, naming the column and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the column is deleted at once. To rename a column or change its type, follow the migration recipe in update_attribute instead.",
         inputSchema: DELETE_ATTRIBUTE_INPUT,
       },
-      async ({ entity_logical_name, attribute_logical_name }) => {
+      async ({ entity_logical_name, attribute_logical_name }, ctx) => {
+        assertLogicalName(entity_logical_name, "entity logical name");
+        assertLogicalName(attribute_logical_name, "attribute logical name");
         const entityEscaped = escapeODataString(entity_logical_name);
         const attrEscaped = escapeODataString(attribute_logical_name);
-        await client.delete(
-          `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes(LogicalName='${attrEscaped}')`,
-        );
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Attribute ${entity_logical_name}.${attribute_logical_name} deleted. All data stored in this column across all records is permanently lost.`,
-            },
-          ],
-        };
+        const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes(LogicalName='${attrEscaped}')`;
+        return deleteAfterConfirm(ctx, {
+          target: `column ${entity_logical_name}.${attribute_logical_name}`,
+          ask: async () => {
+            // A column or table that does not exist is Dataverse's 404 here.
+            const column = (await client.get(
+              `${path}?$select=LogicalName,DisplayName`,
+            )) as { DisplayName?: OptionLabel };
+            const label = localizedLabel(column.DisplayName);
+            return `Delete the column ${attribute_logical_name}${quoted(label)} from the table ${entity_logical_name}? This destroys the data stored in that column in every record; it can be recovered only from a full environment backup.`;
+          },
+          run: async () => {
+            await client.delete(path);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Attribute ${entity_logical_name}.${attribute_logical_name} deleted. All data stored in this column across all records is permanently lost.`,
+                },
+              ],
+            };
+          },
+        });
       },
     );
   } else {
@@ -1202,23 +1223,39 @@ export function registerSchemaTools(
       "delete_entity_key",
       {
         description:
-          "Permanently delete an alternate key from a table: its unique index is dropped, so upserts by this key stop working, while the key's columns and their data stay. Returns a confirmation text; a key that does not exist is an error. list_entity_keys shows the table's keys.",
+          "Permanently delete an alternate key from a table: its unique index is dropped, so upserts by this key stop working, while the key's columns and their data stay. Before deleting, the server asks the user to confirm, naming the key and its table; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the key is deleted at once. Returns a confirmation text; a key that does not exist is an error. list_entity_keys shows the table's keys.",
         inputSchema: DELETE_ENTITY_KEY_INPUT,
       },
-      async ({ entity_logical_name, key_logical_name }) => {
+      async ({ entity_logical_name, key_logical_name }, ctx) => {
+        assertLogicalName(entity_logical_name, "entity logical name");
+        assertLogicalName(key_logical_name, "key logical name");
         const entityEscaped = escapeODataString(entity_logical_name);
         const keyEscaped = escapeODataString(key_logical_name);
-        await client.delete(
-          `/EntityDefinitions(LogicalName='${entityEscaped}')/Keys(LogicalName='${keyEscaped}')`,
-        );
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Entity key ${entity_logical_name}.${key_logical_name} deleted.`,
-            },
-          ],
-        };
+        const path = `/EntityDefinitions(LogicalName='${entityEscaped}')/Keys(LogicalName='${keyEscaped}')`;
+        return deleteAfterConfirm(ctx, {
+          target: `alternate key ${entity_logical_name}.${key_logical_name}`,
+          ask: async () => {
+            // A key or table that does not exist is Dataverse's 404 here.
+            const key = (await client.get(
+              `${path}?$select=LogicalName,KeyAttributes`,
+            )) as { KeyAttributes?: string[] };
+            const columns = key.KeyAttributes?.length
+              ? ` (columns ${key.KeyAttributes.join(", ")})`
+              : "";
+            return `Delete the alternate key ${key_logical_name}${columns} from the table ${entity_logical_name}? Its unique index is dropped and upserts by this key stop working; the columns and their data stay.`;
+          },
+          run: async () => {
+            await client.delete(path);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Entity key ${entity_logical_name}.${key_logical_name} deleted.`,
+                },
+              ],
+            };
+          },
+        });
       },
     );
   } else {

@@ -1,9 +1,14 @@
 import { z } from "zod";
+import type { DataverseClient } from "../client.js";
 import { allowsNothing, assertAllowed, NO_PERMISSIONS } from "./permissions.js";
+import { confirmingDelete, quoted } from "./shared/confirm.js";
+import { localizedLabel, type OptionLabel } from "./shared/optionset.js";
 import {
   assertBodyWithin,
   assertEntitySetName,
   assertRecordId,
+  EntitySetCatalog,
+  unknownEntitySet,
 } from "./shared/paths.js";
 import type { ToolDeps, ToolRegistrar } from "./types.js";
 
@@ -38,6 +43,45 @@ const DELETE_RECORD_DISABLED_INPUT = z.object({
   id: z.string().describe("Record GUID"),
 });
 
+interface RecordTable {
+  EntitySetName?: string;
+  LogicalName?: string;
+  DisplayName?: OptionLabel;
+  PrimaryIdAttribute?: string | null;
+  PrimaryNameAttribute?: string | null;
+}
+
+/**
+ * The question delete_record asks: the table, the record id and the record's
+ * primary name. Reads the table's metadata, then the record, so a table or
+ * record that does not exist fails before anything is asked.
+ */
+async function describeRecord(
+  tables: EntitySetCatalog,
+  target: { client: DataverseClient; entity_set: string; id: string },
+): Promise<string> {
+  const { client, entity_set, id } = target;
+  const table = await tables.lookUp<RecordTable>(
+    entity_set,
+    "EntitySetName,LogicalName,DisplayName,PrimaryIdAttribute,PrimaryNameAttribute",
+  );
+  if (!table) throw unknownEntitySet(entity_set);
+  const nameColumn = table.PrimaryNameAttribute ?? undefined;
+  const select = nameColumn ?? table.PrimaryIdAttribute ?? undefined;
+  const record = (await client.get(
+    `/${entity_set}(${id})${select ? `?$select=${encodeURIComponent(select)}` : ""}`,
+  )) as Record<string, unknown>;
+  const value = nameColumn ? record[nameColumn] : undefined;
+  const name = quoted(typeof value === "string" ? value : undefined);
+  // An empty name and one that field security hides come back the same.
+  const named = !nameColumn
+    ? " (its table has no primary name column)"
+    : name || " (its name is empty or not readable)";
+  const tableLabel = localizedLabel(table.DisplayName);
+  const tableName = table.LogicalName ?? entity_set;
+  return `Delete the record ${id}${named} from the table ${tableName}${quoted(tableLabel)}? This cannot be undone. Dataverse may also delete or detach related records, as the relationships' cascade rules say.`;
+}
+
 // Each handler checks its arguments in the same order: their shape, then the
 // allowlist, then (on the server) that the entity set exists, which costs a
 // request. The allowlist is checked here even though a tool whose list is
@@ -48,6 +92,7 @@ export function registerDataWriteTools(
 ): void {
   const { client, entitySets, deleteStubs = false } = deps;
   const permissions = deps.permissions ?? NO_PERMISSIONS;
+  const deleteAfterConfirm = confirmingDelete(deps);
 
   if (!allowsNothing(permissions.create)) {
     server.registerTool(
@@ -106,23 +151,36 @@ export function registerDataWriteTools(
       "delete_record",
       {
         description:
-          "Permanently delete a record by its GUID; Dataverse may also delete or detach related records, as the relationships' cascade rules say. A record that does not exist is a 404 error. Returns a confirmation text.",
+          "Permanently delete a record by its GUID; Dataverse may also delete or detach related records, as the relationships' cascade rules say. A record that does not exist is a 404 error. Before deleting, the server asks the user to confirm, naming the table, the record id and its primary name; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the record is deleted at once. Returns a confirmation text.",
         inputSchema: DELETE_RECORD_INPUT,
       },
-      async ({ entity_set, id }) => {
+      async ({ entity_set, id }, ctx) => {
         assertEntitySetName(entity_set);
         assertRecordId(id);
         assertAllowed(permissions.delete, entity_set, "delete from");
+        // On every round, not only the asking one: the accepted retry and a
+        // client that is not asked delete by this check alone (ADR-0002 §4).
         await entitySets?.assertExists(entity_set);
-        await client.delete(`/${entity_set}(${id})`);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Record ${id} deleted successfully.`,
-            },
-          ],
-        };
+        return deleteAfterConfirm(ctx, {
+          target: `record ${id} from ${entity_set}`,
+          ask: () =>
+            describeRecord(entitySets ?? new EntitySetCatalog(client), {
+              client,
+              entity_set,
+              id,
+            }),
+          run: async () => {
+            await client.delete(`/${entity_set}(${id})`);
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Record ${id} deleted successfully.`,
+                },
+              ],
+            };
+          },
+        });
       },
     );
   } else if (deleteStubs) {

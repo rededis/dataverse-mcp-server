@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- With `DATAVERSE_ALLOW_DELETE=true`, `delete_record`, `delete_attribute`, `delete_entity_key` and `delete_picklist_option` ask the user to confirm before deleting, through elicitation, when the client declares it. The question names what goes: the table, record id and primary name of a record; the column or key and its table; the option's value and label. The target is read before asking, so one that does not exist fails before anything is asked. Decline and cancel delete nothing and return an error saying which of the two happened. A client without elicitation is not asked and deletes as before, except that `delete_attribute`, `delete_entity_key` and `delete_picklist_option` now refuse a table, column, key or option set name that is not a logical name before any request. A choice column bound to a Global OptionSet is named as that set in the question, since the option leaves every column that uses it. Headless Claude Code 2.1.326 (`claude -p`) declares elicitation and dismisses every question, so it cannot delete with these tools (#204).
+
 ## [0.11.0] - 2026-11-29
 
 ### Added
