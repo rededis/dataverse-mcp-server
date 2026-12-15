@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
 ### Changed
 
 - With `DATAVERSE_ALLOW_DELETE=true`, `delete_record`, `delete_attribute`, `delete_entity_key` and `delete_picklist_option` ask the user to confirm before deleting, through form elicitation, when the client declares it. The question names what goes: the table, record id and primary name of a record; the column or key and its table; the option's value and label. The target is read before asking, so one that does not exist fails before anything is asked. Decline and cancel delete nothing and return an error saying which of the two happened. A client without form elicitation is not asked and deletes as before, except that `delete_attribute`, `delete_entity_key` and `delete_picklist_option` now refuse a table, column, key or option set name that is not a logical name before any request. A choice column bound to a Global OptionSet is named as that set in the question, since the option leaves every column that uses it. Headless Claude Code 2.1.326 (`claude -p`) declares elicitation and dismisses every question, so it cannot delete with these tools (#204).
@@ -335,7 +337,8 @@ All picklist tools accept either `entity_logical_name` + `attribute_logical_name
 - Dataverse Web API v9.2 with OAuth 2.0 client-credentials authentication
 - Supports `@odata.nextLink` pagination for large solutions
 
-[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.3...v0.11.0
 [0.10.3]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.1...v0.10.2

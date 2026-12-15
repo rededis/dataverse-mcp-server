@@ -12,6 +12,8 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Changed
 
 - `delete_record` asks the user to confirm before deleting, through form elicitation, when the client declares it: the question names the table, the record id and the record's primary name, read before asking, so a table or record that does not exist fails before anything is asked. On the HTTP server this is two requests: the call returns an `input_required` result, and the client retries it with the user's answer. Decline and cancel delete nothing and return an error saying which of the two happened. A client without form elicitation is not asked and deletes as before; the role's `delete` list and the entity-set check apply on every round. The audit log writes `outcome: "input-required"` for the asking round, and `declined` or `cancelled` for a retry that did not confirm (#204).
@@ -56,5 +58,6 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 - `@hono/node-server` 2.1.9 and `hono` 4.13.19, which fix [GHSA-jpvv-r467-5p4w](https://github.com/advisories/GHSA-jpvv-r467-5p4w) and [GHSA-qv5m-9pm6-hqp3](https://github.com/advisories/GHSA-qv5m-9pm6-hqp3) in `@hono/node-server` and [GHSA-h7mg-cq63-vhpq](https://github.com/advisories/GHSA-h7mg-cq63-vhpq), [GHSA-4m76-xfj5-7975](https://github.com/advisories/GHSA-4m76-xfj5-7975), [GHSA-4h7h-rv7c-7m2v](https://github.com/advisories/GHSA-4h7h-rv7c-7m2v), [GHSA-46wx-v44x-9hh2](https://github.com/advisories/GHSA-46wx-v44x-9hh2) and [GHSA-3gg2-335m-rxc6](https://github.com/advisories/GHSA-3gg2-335m-rxc6) in `hono`; `server-v0.1.0-rc.1` to `rc.3` carry affected versions (`rc.3` alone for GHSA-qv5m-9pm6-hqp3). None of them reaches the server through these packages: it takes requests through the MCP SDK's Node adapter, not through the code these advisories fix (#184).
 - A request path that URL parsing would change, such as `/x/..\mcp` or `/%2e%2e/mcp`, is refused with 400. Before, it was routed to `/mcp` while a reverse proxy matching the raw path saw a different path, so a path rule at the proxy could be bypassed; `/mcp` still required a bearer token. This is the issue of GHSA-jpvv-r467-5p4w, in the SDK's adapter rather than in `@hono/node-server`; `server-v0.1.0-rc.1` to `rc.3` are affected (#184).
 
-[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.1.0...HEAD
+[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.2.0...HEAD
+[0.2.0]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.1.0...server-v0.2.0
 [0.1.0]: https://github.com/rededis/dataverse-mcp-server/releases/tag/server-v0.1.0
