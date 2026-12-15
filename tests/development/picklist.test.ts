@@ -2,12 +2,32 @@ import { describe, expect, it, vi } from "vitest";
 import { registerAllTools } from "../../src/tools/all.js";
 import { createMockServer, stdio } from "../helpers.js";
 
+/**
+ * A client whose choice column holds a Local OptionSet, or is bound to the
+ * Global OptionSet new_colors: Dataverse takes the column's names only for a
+ * Local set (#225).
+ */
+function columnClient(global: boolean, post = vi.fn().mockResolvedValue({})) {
+  const optionSet = {
+    Name: global ? "new_colors" : "contoso_widget_contoso_stage",
+    IsGlobal: global,
+    Options: [{ Value: 1, Label: { UserLocalizedLabel: { Label: "Red" } } }],
+  };
+  const get = vi.fn(async (path: string) => ({
+    value: path.includes("PicklistAttributeMetadata")
+      ? [{ LogicalName: "contoso_stage", OptionSet: optionSet }]
+      : [],
+  }));
+  return { get, post } as any;
+}
+
 describe("add_picklist_option", () => {
   it("posts InsertOptionValue with EntityLogicalName/AttributeLogicalName for Local", async () => {
     const server = createMockServer();
-    const client = {
-      post: vi.fn().mockResolvedValue({ NewOptionValue: 909890007 }),
-    } as any;
+    const client = columnClient(
+      false,
+      vi.fn().mockResolvedValue({ NewOptionValue: 909890007 }),
+    );
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("add_picklist_option")!.handler({
@@ -87,7 +107,7 @@ describe("add_picklist_option", () => {
 describe("update_picklist_option", () => {
   it("posts UpdateOptionValue with Value, Label and MergeLabels=false by default", async () => {
     const server = createMockServer();
-    const client = { post: vi.fn().mockResolvedValue({}) } as any;
+    const client = columnClient(false);
     registerAllTools(server, { client, ...stdio() });
 
     const result = await server.tools.get("update_picklist_option")!.handler({
@@ -169,6 +189,63 @@ describe("delete_picklist_option", () => {
     });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("DATAVERSE_ALLOW_DELETE");
+    expect(client.post).not.toHaveBeenCalled();
+  });
+});
+
+// Dataverse answers the table and column of a column bound to a Global
+// OptionSet with 0x80048403 (the set is not Local), checked against a dev
+// org: the tools name the set instead (#225).
+describe("an option change through a column bound to a Global OptionSet", () => {
+  it.each([
+    ["add_picklist_option", "/InsertOptionValue", { label: "Blue" }],
+    [
+      "update_picklist_option",
+      "/UpdateOptionValue",
+      { value: 1, label: "Crimson" },
+    ],
+    ["delete_picklist_option", "/DeleteOptionValue", { value: 1 }],
+  ] as const)("%s names the Global OptionSet", async (tool, action, args) => {
+    const server = createMockServer();
+    const client = columnClient(true);
+    registerAllTools(server, { client, ...stdio(true) });
+
+    const result = await server.tools.get(tool)!.handler({
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_stage",
+      ...args,
+    });
+
+    expect(result.isError).toBeFalsy();
+    const [path, body] = client.post.mock.calls[0];
+    expect(path).toBe(action);
+    expect(body.OptionSetName).toBe("new_colors");
+    expect(body.EntityLogicalName).toBeUndefined();
+    expect(body.AttributeLogicalName).toBeUndefined();
+  });
+
+  it("refuses a Global OptionSet that comes back without its name", async () => {
+    const server = createMockServer();
+    const client = columnClient(true);
+    client.get.mockImplementation(async (path: string) => ({
+      value: path.includes("PicklistAttributeMetadata")
+        ? [
+            {
+              LogicalName: "contoso_stage",
+              OptionSet: { IsGlobal: true, Options: [] },
+            },
+          ]
+        : [],
+    }));
+    registerAllTools(server, { client, ...stdio() });
+
+    await expect(
+      server.tools.get("add_picklist_option")!.handler({
+        entity_logical_name: "contoso_widget",
+        attribute_logical_name: "contoso_stage",
+        label: "Blue",
+      }),
+    ).rejects.toThrow(/without its name; pass option_set_name/);
     expect(client.post).not.toHaveBeenCalled();
   });
 });

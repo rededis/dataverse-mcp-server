@@ -19,13 +19,13 @@ export function validatePicklistLocation(loc: PicklistLocation): void {
   if (hasGlobal && (hasEntity || hasAttr)) {
     throw new RefusedError(
       "picklist-location",
-      "option_set_name (Global OptionSet) is mutually exclusive with entity_logical_name/attribute_logical_name (Local OptionSet).",
+      "option_set_name (Global OptionSet) is mutually exclusive with entity_logical_name/attribute_logical_name (a choice column).",
     );
   }
   if (!hasGlobal && !(hasEntity && hasAttr)) {
     throw new RefusedError(
       "picklist-location",
-      "Provide either option_set_name (Global OptionSet) OR both entity_logical_name and attribute_logical_name (Local OptionSet).",
+      "Provide either option_set_name (Global OptionSet) OR both entity_logical_name and attribute_logical_name (a choice column).",
     );
   }
 }
@@ -35,13 +35,13 @@ export const LOCATION_SHAPE = {
     .string()
     .optional()
     .describe(
-      "Entity logical name (Local OptionSet; pair with attribute_logical_name). Mutually exclusive with option_set_name.",
+      "Table logical name of a choice column (pair with attribute_logical_name). Mutually exclusive with option_set_name.",
     ),
   attribute_logical_name: z
     .string()
     .optional()
     .describe(
-      "Picklist attribute logical name (Local OptionSet; pair with entity_logical_name). Mutually exclusive with option_set_name.",
+      "Choice column logical name (pair with entity_logical_name): the column's Local OptionSet, or the Global OptionSet it is bound to. Mutually exclusive with option_set_name.",
     ),
   option_set_name: z
     .string()

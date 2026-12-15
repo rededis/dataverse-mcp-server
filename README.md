@@ -68,8 +68,8 @@ Verify the result with `get_picklist_options`: a bound column reports `is_global
 | Tool | Description |
 |------|-------------|
 | `get_picklist_options` | Read a Local or Global OptionSet — its identity plus `[{ value, label }]`; for a Status column also each option's `state` and `transitions` (the status transition matrix) |
-| `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`) |
-| `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`) |
+| `add_picklist_option` | Add an option to an existing OptionSet (`InsertOptionValue`); through a column bound to a Global OptionSet, to that set |
+| `update_picklist_option` | Rename an option on an OptionSet (`UpdateOptionValue`); through a column bound to a Global OptionSet, in that set |
 | `delete_picklist_option` | Remove an option from an OptionSet (`DeleteOptionValue`), after the user confirms where the client supports elicitation (disabled by default, see [Safety](#safety)) |
 
 Picklist tools accept either `entity_logical_name` + `attribute_logical_name` (a column) or `option_set_name` (a Global OptionSet) — the two modes are mutually exclusive. Write operations require Customizer or System Administrator role on the connected service principal. Deleting an option does **not** update existing records that hold its numeric value — they are left with an orphan integer.

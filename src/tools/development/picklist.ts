@@ -25,16 +25,30 @@ function buildLabel(label: string, languageCode: number) {
   };
 }
 
-function addLocationToBody(
-  body: Record<string, unknown>,
+/**
+ * The location an OptionValue action takes. Dataverse refuses the table and
+ * column of a column bound to a Global OptionSet (0x80048403: the set is not
+ * Local), so the column's set is read first and, when it is Global, named
+ * instead. The change then applies to that set and every column using it.
+ */
+async function actionLocation(
+  client: { get(path: string): Promise<unknown> },
   loc: PicklistLocation,
-): void {
-  if (loc.option_set_name) {
-    body.OptionSetName = loc.option_set_name;
-  } else {
-    body.EntityLogicalName = loc.entity_logical_name;
-    body.AttributeLogicalName = loc.attribute_logical_name;
+): Promise<Record<string, unknown>> {
+  if (loc.option_set_name) return { OptionSetName: loc.option_set_name };
+  const { optionSet } = await readOptionSet(client, loc);
+  if (optionSet.IsGlobal !== true) {
+    return {
+      EntityLogicalName: loc.entity_logical_name,
+      AttributeLogicalName: loc.attribute_logical_name,
+    };
   }
+  if (!optionSet.Name) {
+    throw new Error(
+      `The Global OptionSet of ${loc.entity_logical_name}.${loc.attribute_logical_name} came back without its name; pass option_set_name instead.`,
+    );
+  }
+  return { OptionSetName: optionSet.Name };
 }
 
 // Shared between the enabled tool and the disabled stub so that the MCP
@@ -104,7 +118,7 @@ export function registerPicklistWriteTools(
     "add_picklist_option",
     {
       description:
-        "Add an option to an existing Local or Global OptionSet (Dataverse InsertOptionValue action). Requires Customizer or System Administrator role; HTTP 403 otherwise.",
+        "Add an option to an existing Local or Global OptionSet (Dataverse InsertOptionValue action). Name the set by option_set_name, or by a choice column: for a column bound to a Global OptionSet, the server reads the column and changes that set, and so every column that uses it. Requires Customizer or System Administrator role; HTTP 403 otherwise.",
       inputSchema: ADD_PICKLIST_OPTION_INPUT,
     },
     async (params) => {
@@ -113,7 +127,7 @@ export function registerPicklistWriteTools(
       const body: Record<string, unknown> = {
         Label: buildLabel(params.label, lang),
       };
-      addLocationToBody(body, params);
+      Object.assign(body, await actionLocation(client, params));
       if (params.value !== undefined) body.Value = params.value;
       if (params.description) {
         body.Description = buildLabel(params.description, lang);
@@ -134,7 +148,7 @@ export function registerPicklistWriteTools(
     "update_picklist_option",
     {
       description:
-        "Update an existing option's label/description on a Local or Global OptionSet (Dataverse UpdateOptionValue action). Requires Customizer or System Administrator role.",
+        "Update an existing option's label/description on a Local or Global OptionSet (Dataverse UpdateOptionValue action). Name the set by option_set_name, or by a choice column: for a column bound to a Global OptionSet, the server reads the column and changes that set, and so every column that uses it. Requires Customizer or System Administrator role.",
       inputSchema: UPDATE_PICKLIST_OPTION_INPUT,
     },
     async (params) => {
@@ -145,7 +159,7 @@ export function registerPicklistWriteTools(
         Label: buildLabel(params.label, lang),
         MergeLabels: params.merge_labels ?? false,
       };
-      addLocationToBody(body, params);
+      Object.assign(body, await actionLocation(client, params));
       if (params.description) {
         body.Description = buildLabel(params.description, lang);
       }
@@ -169,7 +183,7 @@ export function registerPicklistWriteTools(
       "delete_picklist_option",
       {
         description:
-          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once.",
+          "Remove an option from a Local or Global OptionSet (Dataverse DeleteOptionValue action). Name the set by option_set_name, or by a choice column: for a column bound to a Global OptionSet, the server reads the column and changes that set, and so every column that uses it. WARNING: existing records that hold this integer value are NOT updated and will retain the now-orphan number. Before deleting, the server asks the user to confirm, naming the option's value and label; if the user declines or dismisses the question, nothing is deleted and the call is an error that says which. A client without elicitation is not asked: the option is deleted at once.",
         inputSchema: DELETE_PICKLIST_OPTION_INPUT,
       },
       async (params, ctx) => {
@@ -204,8 +218,10 @@ export function registerPicklistWriteTools(
             return `Delete the option ${params.value}${quoted(option.label)} from ${from}?${shared} Records that hold this value keep the number, which no longer has a label.`;
           },
           run: async () => {
-            const body: Record<string, unknown> = { Value: params.value };
-            addLocationToBody(body, params);
+            const body: Record<string, unknown> = {
+              Value: params.value,
+              ...(await actionLocation(client, params)),
+            };
             if (params.solution_unique_name) {
               body.SolutionUniqueName = params.solution_unique_name;
             }
