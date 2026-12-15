@@ -14,7 +14,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 
 ### Changed
 
-- `delete_record` asks the user to confirm before deleting, through elicitation, when the client declares it: the question names the table, the record id and the record's primary name, read before asking, so a table or record that does not exist fails before anything is asked. On the HTTP server this is two requests: the call returns an `input_required` result, and the client retries it with the user's answer. Decline and cancel delete nothing and return an error saying which of the two happened. A client without elicitation is not asked and deletes as before; the role's `delete` list and the entity-set check apply on every round. The audit log writes `outcome: "input-required"` for the asking round, and `declined` or `cancelled` for a retry that did not confirm (#204).
+- `delete_record` asks the user to confirm before deleting, through form elicitation, when the client declares it: the question names the table, the record id and the record's primary name, read before asking, so a table or record that does not exist fails before anything is asked. On the HTTP server this is two requests: the call returns an `input_required` result, and the client retries it with the user's answer. Decline and cancel delete nothing and return an error saying which of the two happened. A client without form elicitation is not asked and deletes as before; the role's `delete` list and the entity-set check apply on every round. The audit log writes `outcome: "input-required"` for the asking round, and `declined` or `cancelled` for a retry that did not confirm (#204).
 
 ## [0.1.0] - 2026-12-15
 
