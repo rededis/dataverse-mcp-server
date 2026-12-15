@@ -369,12 +369,15 @@ describe("readServerConfig: roles", () => {
     ],
     [
       "data-write without entity sets",
-      withRole({ groups: ["data-write"] }),
+      withRole({ groups: ["data-read", "data-write"] }),
       /the "data-write" group needs entries in dataWrite/,
     ],
     [
       "data-write with only empty lists",
-      withRole({ groups: ["data-write"], dataWrite: { delete: [] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { delete: [] },
+      }),
       /the "data-write" group needs entries in dataWrite/,
     ],
     [
@@ -394,13 +397,16 @@ describe("readServerConfig: roles", () => {
     ],
     [
       '"*" for entity sets',
-      withRole({ groups: ["data-write"], dataWrite: { create: ["*"] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { create: ["*"] },
+      }),
       /"\*" is not accepted: list the names/,
     ],
     [
       "an entity set that is not a plain name",
       withRole({
-        groups: ["data-write"],
+        groups: ["data-read", "data-write"],
         dataWrite: { create: ["emails/.."] },
       }),
       /an entity set name/,
@@ -430,7 +436,10 @@ describe("readServerConfig: roles", () => {
     ],
     [
       "an unknown write operation",
-      withRole({ groups: ["data-write"], dataWrite: { upsert: ["emails"] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { upsert: ["emails"] },
+      }),
       /Unrecognized key: "upsert"/,
     ],
     [

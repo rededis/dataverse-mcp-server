@@ -180,7 +180,8 @@ type RoleInput = z.infer<typeof ROLE>;
 /**
  * A role's lists must agree with its groups: a list without its group grants
  * nothing, and a group without a list registers no tool. Either is a mistake
- * in the file, not a setting.
+ * in the file, not a setting. A role that writes must also read, and one that
+ * deletes in a table must also update in it (#238).
  */
 function roleProblems(name: string, role: RoleInput): string[] {
   const at = `roles.${name}`;
@@ -218,9 +219,9 @@ function roleProblems(name: string, role: RoleInput): string[] {
     problems.push(`${at}: the "data-write" group needs "data-read" in groups`);
   }
   // Deleting a record is more than changing it.
-  const update = role.dataWrite?.update ?? [];
+  const updatable = role.dataWrite?.update ?? [];
   const deleteOnly = (role.dataWrite?.delete ?? []).filter(
-    (set) => !update.includes(set),
+    (set) => !updatable.includes(set),
   );
   if (deleteOnly.length > 0) {
     problems.push(
