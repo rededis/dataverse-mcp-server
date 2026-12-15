@@ -317,7 +317,10 @@ load (#238):
   answer: the record's name in a delete confirmation, an error that tells an
   existing record from a missing one. Closing such leaks tool by tool does not
   end, so the role is refused instead. A write without a read is also of
-  little use to an agent, which cannot see the values it changes.
+  little use to an agent, which cannot see the values it changes. Since
+  `data-read` has no list of entity sets, a role that writes reads every
+  table, as far as Dataverse allows; reading only the tables it writes would
+  need a new field in the role.
 - Every entity set in `dataWrite.delete` must also be in `dataWrite.update`:
   deleting a record is more than changing it. `create` stays independent, so a
   role may only add records, or update and delete without creating.
