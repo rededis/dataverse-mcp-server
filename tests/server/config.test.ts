@@ -369,12 +369,15 @@ describe("readServerConfig: roles", () => {
     ],
     [
       "data-write without entity sets",
-      withRole({ groups: ["data-write"] }),
+      withRole({ groups: ["data-read", "data-write"] }),
       /the "data-write" group needs entries in dataWrite/,
     ],
     [
       "data-write with only empty lists",
-      withRole({ groups: ["data-write"], dataWrite: { delete: [] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { delete: [] },
+      }),
       /the "data-write" group needs entries in dataWrite/,
     ],
     [
@@ -394,13 +397,16 @@ describe("readServerConfig: roles", () => {
     ],
     [
       '"*" for entity sets',
-      withRole({ groups: ["data-write"], dataWrite: { create: ["*"] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { create: ["*"] },
+      }),
       /"\*" is not accepted: list the names/,
     ],
     [
       "an entity set that is not a plain name",
       withRole({
-        groups: ["data-write"],
+        groups: ["data-read", "data-write"],
         dataWrite: { create: ["emails/.."] },
       }),
       /an entity set name/,
@@ -430,7 +436,10 @@ describe("readServerConfig: roles", () => {
     ],
     [
       "an unknown write operation",
-      withRole({ groups: ["data-write"], dataWrite: { upsert: ["emails"] } }),
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: { upsert: ["emails"] },
+      }),
       /Unrecognized key: "upsert"/,
     ],
     [
@@ -438,8 +447,47 @@ describe("readServerConfig: roles", () => {
       withRole({ groups: ["data-read"] }, { actAs: "support@contoso.com" }),
       /Entra object id/,
     ],
+    [
+      "data-write without data-read",
+      withRole({ groups: ["data-write"], dataWrite: { create: ["tasks"] } }),
+      /^roles\.r: the "data-write" group needs "data-read" in groups$/,
+    ],
+    [
+      "deleting in entity sets the role may not update",
+      withRole({
+        groups: ["data-read", "data-write"],
+        dataWrite: {
+          update: ["tasks"],
+          delete: ["tasks", "emails", "accounts"],
+        },
+      }),
+      /^roles\.r\.dataWrite\.delete: "emails", "accounts" must also be in dataWrite\.update$/,
+    ],
   ])("rejects %s", (_, text, problem) => {
     expect(problemsOf(text)).toMatch(problem);
+  });
+
+  // Creating stays on reading alone; actions and functions are lists of
+  // names, outside the rules for writing (#238).
+  it.each([
+    ["only create", { dataWrite: { create: ["tasks"] } }],
+    ["only update", { dataWrite: { update: ["tasks"] } }],
+    [
+      "update and delete on the same tables, without create",
+      { dataWrite: { update: ["tasks", "emails"], delete: ["emails"] } },
+    ],
+  ])("accepts a writing role with %s", (_, lists) => {
+    const result = readServerConfig(
+      withRole({ groups: ["data-read", "data-write"], ...lists }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it.each([
+    ["functions", { groups: ["functions"], functions: ["WhoAmI"] }],
+    ["actions", { groups: ["actions"], actions: ["SendEmail"] }],
+  ])("accepts a role with only %s, without data-read", (_, role) => {
+    expect(readServerConfig(withRole(role)).ok).toBe(true);
   });
 });
 
