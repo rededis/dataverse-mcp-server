@@ -206,6 +206,27 @@ function roleProblems(name: string, role: RoleInput): string[] {
       );
     }
   }
+  // A role that writes without reading learns what it may not read from what
+  // the write tools answer: a name in a confirmation, an error that tells an
+  // existing record from a missing one (#238). Actions and functions stay
+  // outside: what they do is not known to the server, so data-read would
+  // guarantee nothing for them.
+  if (
+    role.groups.includes("data-write") &&
+    !role.groups.includes("data-read")
+  ) {
+    problems.push(`${at}: the "data-write" group needs "data-read" in groups`);
+  }
+  // Deleting a record is more than changing it.
+  const update = role.dataWrite?.update ?? [];
+  const deleteOnly = (role.dataWrite?.delete ?? []).filter(
+    (set) => !update.includes(set),
+  );
+  if (deleteOnly.length > 0) {
+    problems.push(
+      `${at}.dataWrite.delete: ${deleteOnly.map((s) => `"${s}"`).join(", ")} must also be in dataWrite.update`,
+    );
+  }
   return problems;
 }
 

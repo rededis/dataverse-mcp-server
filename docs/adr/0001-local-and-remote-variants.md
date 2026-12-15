@@ -309,6 +309,26 @@ it may call. Everything that writes, deletes or invokes an action or function
 is **off unless listed**. An empty allowlist means the corresponding tool is not
 registered.
 
+Two rules tie the writes to reading, and a config that breaks either does not
+load (#238):
+
+- A role with `data-write` must also have `data-read`. A role that writes
+  without reading learns what it may not read from what the write tools
+  answer: the record's name in a delete confirmation, an error that tells an
+  existing record from a missing one. Closing such leaks tool by tool does not
+  end, so the role is refused instead. A write without a read is also of
+  little use to an agent, which cannot see the values it changes.
+- Every entity set in `dataWrite.delete` must also be in `dataWrite.update`:
+  deleting a record is more than changing it. `create` stays independent, so a
+  role may only add records, or update and delete without creating.
+
+`actions` and `functions` stay outside these rules. They are names listed one
+by one, not reads and writes of a table: what an action does in Dataverse is
+not known to the server, so requiring `data-read` for it would guarantee
+nothing. The rules narrow the server's side only: Dataverse keeps Create, Read,
+Write and Delete as independent privileges and, with `actAs`, still checks the
+user's own.
+
 A token may optionally map to a Dataverse user. Calls are then made on that
 user's behalf, and **both** the role and the user's Dataverse privileges apply.
 

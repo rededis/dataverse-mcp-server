@@ -32,6 +32,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 
 ### Changed
 
+- **BREAKING:** a role with the `data-write` group must also have `data-read`, and every entity set in its `dataWrite.delete` must also be in its `dataWrite.update`. A config with a role that breaks either rule no longer loads; the error names the role and what is missing. A role that writes without reading could learn what it may not read from the write tools' answers. `create` stays independent of `update` and `delete`; `actions`, `functions` and the read groups are not affected (ADR-0001 §8, #238).
 - The `query_records` description points to `aggregate_records` for counting, summing and grouping records (#212).
 - **BREAKING:** `query_records` returns an object, `{"records": [...], "more": true | false | "unknown", "cursor": "..."}`, instead of a JSON array of records, also when the result fits in one page. Before, only the first page came back, up to 5000 rows, and nothing said that more existed (#193).
 - The `query_records` description says how to read the next page, that with one level of `expand` an expanded collection is not paged (up to 5000 related rows per record) and is bounded with `$top` inside `expand`, and that with a nested `expand` only `$select` and `$filter` are allowed inside it and, without `top`, every expanded collection is cut to the page size and cannot be continued; the sentence saying that only one page comes back is gone (#193).
