@@ -1,5 +1,7 @@
 import {
   type CallToolResult,
+  type InputRequiredResult,
+  isInputRequiredResult,
   McpServer,
   type McpServerFactory,
   type ServerContext,
@@ -58,7 +60,10 @@ const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 // the tool declares no input schema.
 type ToolHandler = (
   ...params: unknown[]
-) => CallToolResult | Promise<CallToolResult>;
+) =>
+  | CallToolResult
+  | InputRequiredResult
+  | Promise<CallToolResult | InputRequiredResult>;
 
 /**
  * Builds the MCP server for one HTTP request, with the tools the caller's role
@@ -170,10 +175,14 @@ export function createServerFactory(deps: ServerFactoryDeps): McpServerFactory {
           );
         try {
           const result = await handler(...params);
+          // The round that asks the user to confirm a delete (#204) did
+          // nothing yet: the retry with the answer writes its own line.
           line(
-            result.isError
-              ? { outcome: "error" }
-              : { outcome: "ok", ...resultFields(tool, result, metrics) },
+            isInputRequiredResult(result)
+              ? { outcome: "input-required" }
+              : result.isError
+                ? { outcome: "error" }
+                : { outcome: "ok", ...resultFields(tool, result, metrics) },
           );
           return result;
         } catch (error) {

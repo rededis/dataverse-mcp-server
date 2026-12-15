@@ -219,6 +219,27 @@ export class RefusedError extends Error {
   }
 }
 
+/** How the user answered a delete's confirmation without accepting it. */
+export type NotConfirmedAnswer = "decline" | "cancel";
+
+/**
+ * A delete the user did not confirm (#204): nothing was sent to Dataverse.
+ * The message is for the agent; the audit log reads only `answer`.
+ */
+export class NotConfirmedError extends Error {
+  constructor(
+    readonly answer: NotConfirmedAnswer,
+    target: string,
+  ) {
+    super(
+      answer === "decline"
+        ? `Not deleted: the user declined deleting ${target}. Nothing was changed.`
+        : `Not deleted: the user dismissed the confirmation for deleting ${target} without answering. Nothing was changed.`,
+    );
+    this.name = "NotConfirmedError";
+  }
+}
+
 /** A string field of the JSON error body (`{"error":{"code":…,"message":…}}`). */
 function errorField(
   body: string,

@@ -12,17 +12,13 @@ import {
 } from "./shared/odata.js";
 import {
   CHOICE_ATTRIBUTE_CASTS,
-  fetchChoiceAttributes,
   fetchChoiceAttributesSettled,
   flattenOption,
   flattenOptionSet,
-  globalOptionSetNotFound,
   OPTION_SET_EXPAND,
-  OPTION_SET_IDENTITY_SELECT,
   type OptionSetSummary,
   type RawOption,
-  type RawOptionSet,
-  STATUS_ATTRIBUTE_CAST,
+  readOptionSet,
   summarizeOptionSet,
 } from "./shared/optionset.js";
 import { assertLogicalName } from "./shared/paths.js";
@@ -334,70 +330,15 @@ export function registerMetadataReadTools(
     },
     async (params) => {
       validatePicklistLocation(params);
-      let optionSet: RawOptionSet;
-      // Set for a Status column only. A Status option set is always local to its
-      // table, so it never comes through option_set_name.
-      let enforceStateTransitions: boolean | undefined;
-      if (params.option_set_name) {
-        assertLogicalName(params.option_set_name, "option set name");
-        const escaped = escapeODataString(params.option_set_name);
-        const query = buildODataQuery({
-          $select: `${OPTION_SET_IDENTITY_SELECT},Options`,
-        });
-        // Dataverse rejects $filter on /GlobalOptionSetDefinitions (405), so address by alternate key (Name).
-        // Cast to OptionSetMetadata — Options lives on the derived type, not the base GlobalOptionSetDefinition.
-        try {
-          optionSet = (await client.get(
-            `/GlobalOptionSetDefinitions(Name='${escaped}')/Microsoft.Dynamics.CRM.OptionSetMetadata${query}`,
-          )) as RawOptionSet;
-        } catch (err) {
-          if (isNotFound(err)) {
-            throw globalOptionSetNotFound(params.option_set_name);
-          }
-          throw err;
-        }
-      } else {
-        // validatePicklistLocation guarantees both are present when option_set_name is absent
-        const entity = params.entity_logical_name ?? "";
-        const attr = params.attribute_logical_name ?? "";
-        assertLogicalName(entity, "entity logical name");
-        assertLogicalName(attr, "attribute logical name");
-        const entityEscaped = escapeODataString(entity);
-        const attrEscaped = escapeODataString(attr);
-        const query = buildODataQuery({
-          $filter: `LogicalName eq '${attrEscaped}'`,
-          $select: "LogicalName",
-          $expand: OPTION_SET_EXPAND,
-        });
-        const rows = await fetchChoiceAttributes(
-          client,
-          `/EntityDefinitions(LogicalName='${entityEscaped}')/Attributes`,
-          query,
-        );
-        const [row] = rows;
-        if (!row) {
-          throw new Error(
-            `Choice attribute not found: ${entity}.${attr} — no Choice, Status, State or MultiSelect column with that logical name`,
-          );
-        }
-        // Not defaulted to {}: an absent OptionSet would flatten to
-        // is_global: false, reporting a local set with full confidence on data that
-        // never arrived. is_global is the entire point of this tool, so an unknown
-        // answer has to fail rather than guess.
-        if (!row.OptionSet) {
-          throw new Error(
-            `OptionSet metadata missing for ${entity}.${attr} — cannot tell whether it is Local or Global`,
-          );
-        }
-        optionSet = row.OptionSet;
-        if (row.cast === STATUS_ATTRIBUTE_CAST) {
-          enforceStateTransitions = await fetchEnforceStateTransitions(
+      const { optionSet, status } = await readOptionSet(client, params);
+      // Set for a Status column only. A Status option set is always local to
+      // its table, so it never comes through option_set_name.
+      const enforce = status
+        ? await fetchEnforceStateTransitions(
             client,
-            entity,
-          );
-        }
-      }
-      const enforce = enforceStateTransitions;
+            params.entity_logical_name ?? "",
+          )
+        : undefined;
       const statusFields =
         enforce === undefined
           ? () => ({})

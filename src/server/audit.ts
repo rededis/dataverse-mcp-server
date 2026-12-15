@@ -22,6 +22,7 @@ import {
   DataverseNetworkError,
   DataverseTimeoutError,
   ExplainedDataverseError,
+  NotConfirmedError,
   RefusedError,
 } from "../errors.js";
 import { GraphError } from "../graph.js";
@@ -215,6 +216,10 @@ export function outcomeOf(
       check: error.check,
       ...(error.value !== undefined && { got: fingerprint(error.value, key) }),
     };
+  }
+  // A delete the user did not confirm (#204): nothing reached Dataverse.
+  if (error instanceof NotConfirmedError) {
+    return { outcome: error.answer === "decline" ? "declined" : "cancelled" };
   }
   if (error instanceof GraphError) {
     return {

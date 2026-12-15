@@ -3,6 +3,7 @@ import type { DataverseClient } from "../client.js";
 import type { PageSizeSettings } from "../config.js";
 import type { DocumentsDeps } from "./documents-download.js";
 import type { Permissions } from "./permissions.js";
+import type { LegacyClientCapabilities } from "./shared/confirm.js";
 import type { EntitySetCatalog } from "./shared/paths.js";
 
 /**
@@ -45,6 +46,12 @@ export interface ToolDeps {
    * how to enable it (DATAVERSE_ALLOW_DELETE) instead of leaving the tools out.
    */
   deleteStubs?: boolean;
+  /**
+   * stdio: the client's capabilities from a 2025-era `initialize`, so a
+   * delete can tell whether it may ask for confirmation (#204). The server
+   * serves only the 2026-07-28 era, whose requests carry their own.
+   */
+  legacyClientCapabilities?: LegacyClientCapabilities;
   /**
    * The server: refuse entity sets that do not exist, so a data tool cannot
    * reach an unbound function or action by its name.
