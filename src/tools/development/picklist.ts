@@ -2,6 +2,7 @@ import { z } from "zod";
 import { confirmingDelete, quoted } from "../shared/confirm.js";
 import {
   assertLocationNames,
+  ChoiceAttributeNotFoundError,
   flattenOption,
   readOptionSet,
 } from "../shared/optionset.js";
@@ -30,19 +31,26 @@ function buildLabel(label: string, languageCode: number) {
  * column of a column bound to a Global OptionSet (0x80048403: the set is not
  * Local), so the column's set is read first and, when it is Global, named
  * instead. The change then applies to that set and every column using it.
+ * A column that is not a choice column, such as a Yes/No one whose labels
+ * UpdateOptionValue changes, is sent by its names as before.
  */
 async function actionLocation(
   client: { get(path: string): Promise<unknown> },
   loc: PicklistLocation,
 ): Promise<Record<string, unknown>> {
   if (loc.option_set_name) return { OptionSetName: loc.option_set_name };
-  const { optionSet } = await readOptionSet(client, loc);
-  if (optionSet.IsGlobal !== true) {
-    return {
-      EntityLogicalName: loc.entity_logical_name,
-      AttributeLogicalName: loc.attribute_logical_name,
-    };
+  const byColumn = {
+    EntityLogicalName: loc.entity_logical_name,
+    AttributeLogicalName: loc.attribute_logical_name,
+  };
+  let optionSet: Awaited<ReturnType<typeof readOptionSet>>["optionSet"];
+  try {
+    ({ optionSet } = await readOptionSet(client, loc));
+  } catch (err) {
+    if (err instanceof ChoiceAttributeNotFoundError) return byColumn;
+    throw err;
   }
+  if (optionSet.IsGlobal !== true) return byColumn;
   if (!optionSet.Name) {
     throw new Error(
       `The Global OptionSet of ${loc.entity_logical_name}.${loc.attribute_logical_name} came back without its name; pass option_set_name instead.`,

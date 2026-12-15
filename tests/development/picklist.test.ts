@@ -224,6 +224,27 @@ describe("an option change through a column bound to a Global OptionSet", () => 
     expect(body.AttributeLogicalName).toBeUndefined();
   });
 
+  // UpdateOptionValue also renames the labels of a Yes/No column, which is
+  // not a choice column: it is sent by its names, as before.
+  it("sends a column that is not a choice column by its names", async () => {
+    const server = createMockServer();
+    const client = columnClient(true);
+    client.get.mockResolvedValue({ value: [] });
+    registerAllTools(server, { client, ...stdio() });
+
+    await server.tools.get("update_picklist_option")!.handler({
+      entity_logical_name: "contoso_widget",
+      attribute_logical_name: "contoso_isactive",
+      value: 1,
+      label: "Active",
+    });
+
+    const [, body] = client.post.mock.calls[0];
+    expect(body.EntityLogicalName).toBe("contoso_widget");
+    expect(body.AttributeLogicalName).toBe("contoso_isactive");
+    expect(body.OptionSetName).toBeUndefined();
+  });
+
   it("refuses a Global OptionSet that comes back without its name", async () => {
     const server = createMockServer();
     const client = columnClient(true);

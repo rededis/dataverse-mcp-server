@@ -105,6 +105,12 @@ export function summarizeOptionSet(os: RawOptionSet): OptionSetSummary {
   return { ...flattenOptionSet(os), option_count: os.Options?.length ?? 0 };
 }
 
+/**
+ * No Choice, Status, State or MultiSelect column at a location: a Yes/No
+ * column, one of another type, or none at all.
+ */
+export class ChoiceAttributeNotFoundError extends Error {}
+
 export function globalOptionSetNotFound(name: string): Error {
   return new Error(`Global OptionSet not found: '${name}'`);
 }
@@ -173,7 +179,7 @@ export async function readOptionSet(
   );
   const [row] = rows;
   if (!row) {
-    throw new Error(
+    throw new ChoiceAttributeNotFoundError(
       `Choice attribute not found: ${entity}.${attr} — no Choice, Status, State or MultiSelect column with that logical name`,
     );
   }
