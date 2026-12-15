@@ -180,7 +180,8 @@ type RoleInput = z.infer<typeof ROLE>;
 /**
  * A role's lists must agree with its groups: a list without its group grants
  * nothing, and a group without a list registers no tool. Either is a mistake
- * in the file, not a setting.
+ * in the file, not a setting. A role that writes must also read, and one that
+ * deletes in a table must also update in it (#238).
  */
 function roleProblems(name: string, role: RoleInput): string[] {
   const at = `roles.${name}`;
@@ -205,6 +206,27 @@ function roleProblems(name: string, role: RoleInput): string[] {
         `${at}.${key}: has no effect without the "${group}" group in groups`,
       );
     }
+  }
+  // A role that writes without reading learns what it may not read from what
+  // the write tools answer: a name in a confirmation, an error that tells an
+  // existing record from a missing one (#238). Actions and functions stay
+  // outside: what they do is not known to the server, so data-read would
+  // guarantee nothing for them.
+  if (
+    role.groups.includes("data-write") &&
+    !role.groups.includes("data-read")
+  ) {
+    problems.push(`${at}: the "data-write" group needs "data-read" in groups`);
+  }
+  // Deleting a record is more than changing it.
+  const updatable = role.dataWrite?.update ?? [];
+  const deleteOnly = (role.dataWrite?.delete ?? []).filter(
+    (set) => !updatable.includes(set),
+  );
+  if (deleteOnly.length > 0) {
+    problems.push(
+      `${at}.dataWrite.delete: ${deleteOnly.map((s) => `"${s}"`).join(", ")} must also be in dataWrite.update`,
+    );
   }
   return problems;
 }
