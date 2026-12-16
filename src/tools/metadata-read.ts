@@ -196,8 +196,7 @@ export function registerMetadataReadTools(
   server.registerTool(
     "list_entities",
     {
-      description:
-        "List tables, read-only, as a JSON object {tables, total, truncated}. Each table has LogicalName, EntitySetName, DisplayName (null when the table has no label) and Description (only when not empty). tables holds at most 500 tables, sorted by LogicalName; total counts every table that passed the filters. When total is over 500, truncated is true and hint says how to narrow: there is no paging, pass prefix or solution to see the rest. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list covers every table in the org. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_metadata shows a table's columns.",
+      description: `List tables, read-only, as a JSON object {tables, total, truncated}. Each table has LogicalName, EntitySetName, DisplayName (null when the table has no label) and Description (only when not empty). tables holds at most ${LIST_ENTITIES_CAP} tables, sorted by LogicalName; total counts every table that passed the filters. When total is over ${LIST_ENTITIES_CAP}, truncated is true and hint says how to narrow: there is no paging, pass prefix or solution to see the rest. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list covers every table in the org. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_metadata shows a table's columns.`,
       inputSchema: LIST_ENTITIES_INPUT,
     },
     async ({ prefix, solution }) => {
@@ -215,7 +214,7 @@ export function registerMetadataReadTools(
           ? entities.filter((e) => e.LogicalName?.startsWith(effectivePrefix))
           : entities;
 
-      const asJson = (entities: EntityDefinitionRow[]) => ({
+      const listResponse = (entities: EntityDefinitionRow[]) => ({
         content: [
           {
             type: "text" as const,
@@ -229,7 +228,7 @@ export function registerMetadataReadTools(
           client,
           effectiveSolution,
         );
-        if (entityIds.length === 0) return asJson([]);
+        if (entityIds.length === 0) return listResponse([]);
         const entities: EntityDefinitionRow[] = [];
         for (let i = 0; i < entityIds.length; i += METADATA_ID_CHUNK_SIZE) {
           const chunk = entityIds.slice(i, i + METADATA_ID_CHUNK_SIZE);
@@ -244,7 +243,7 @@ export function registerMetadataReadTools(
             )),
           );
         }
-        return asJson(entities);
+        return listResponse(entities);
       }
 
       // Paged, like the /solutioncomponents read above and list_solutions. A live
@@ -254,7 +253,7 @@ export function registerMetadataReadTools(
       // (The attribute reads further down are still unpaged; they are scoped to
       // one table and predate this.)
       const query = buildODataQuery({ $select: ENTITY_DEFINITION_SELECT });
-      return asJson(
+      return listResponse(
         await fetchAllPages<EntityDefinitionRow>(
           client,
           `/EntityDefinitions${query}`,

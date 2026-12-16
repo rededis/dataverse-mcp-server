@@ -253,7 +253,7 @@ describe("list_entities filters", () => {
     ).rejects.toThrow(/Solution not found: 'Missing'/);
   });
 
-  it("returns empty array when solution has no entity components", async () => {
+  it("returns an empty list when solution has no entity components", async () => {
     const server = createMockServer();
     const solutionId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
     const client = {
