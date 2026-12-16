@@ -16,11 +16,17 @@ const DATAVERSE_404 = {
   error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
 };
 
+// The JSON of a tool result.
+const parse = (result: { content: Array<{ text: string }> }) =>
+  JSON.parse(result.content[0]!.text);
+
 // The LogicalNames of a list_entities result, in its order.
 const names = (result: { content: Array<{ text: string }> }) =>
-  JSON.parse(result.content[0]!.text).tables.map(
-    (e: { LogicalName: string }) => e.LogicalName,
-  );
+  parse(result).tables.map((e: { LogicalName: string }) => e.LogicalName);
+
+// The i-th of a run of MetadataIds.
+const guid = (i: number) =>
+  `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`;
 
 const EMPTY = { tables: [], total: 0, truncated: false };
 
@@ -309,10 +315,7 @@ describe("list_entities filters", () => {
   it("chunks large MetadataId lists into multiple EntityDefinitions calls", async () => {
     const server = createMockServer();
     const solutionId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
-    const ids = Array.from(
-      { length: 120 },
-      (_, i) => `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`,
-    );
+    const ids = Array.from({ length: 120 }, (_, i) => guid(i));
     const client = {
       get: vi
         .fn()
@@ -335,13 +338,13 @@ describe("list_entities result", () => {
   const CAP = 500;
   // `count` tables named table_0000…, handed out in reverse order so that
   // the sort is visible.
+  const name = (i: number, prefix = "table_") =>
+    `${prefix}${String(i).padStart(4, "0")}`;
   const rows = (count: number, prefix = "table_") =>
     Array.from({ length: count }, (_, i) => ({
-      LogicalName: `${prefix}${String(count - 1 - i).padStart(4, "0")}`,
-      EntitySetName: `${prefix}${String(count - 1 - i).padStart(4, "0")}s`,
+      LogicalName: name(count - 1 - i, prefix),
+      EntitySetName: `${name(count - 1 - i, prefix)}s`,
     }));
-  const parse = (result: { content: Array<{ text: string }> }) =>
-    JSON.parse(result.content[0]!.text);
   const expectCapped = (
     parsed: Record<string, unknown> & {
       tables: Array<{ LogicalName: string }>;
@@ -350,10 +353,8 @@ describe("list_entities result", () => {
     prefix = "table_",
   ) => {
     expect(parsed.tables).toHaveLength(CAP);
-    expect(parsed.tables.at(0)?.LogicalName).toBe(`${prefix}0000`);
-    expect(parsed.tables.at(CAP - 1)?.LogicalName).toBe(
-      `${prefix}${String(CAP - 1).padStart(4, "0")}`,
-    );
+    expect(parsed.tables.at(0)?.LogicalName).toBe(name(0, prefix));
+    expect(parsed.tables.at(CAP - 1)?.LogicalName).toBe(name(CAP - 1, prefix));
     expect(parsed.total).toBe(total);
     expect(parsed.truncated).toBe(true);
     expect(parsed.hint).toContain(`first ${CAP} of ${total}`);
@@ -393,10 +394,7 @@ describe("list_entities result", () => {
 
   it("bounds a solution call over the cap", async () => {
     const server = createMockServer();
-    const ids = Array.from(
-      { length: CAP + 50 },
-      (_, i) => `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`,
-    );
+    const ids = Array.from({ length: CAP + 50 }, (_, i) => guid(i));
     const all = rows(CAP + 50);
     let chunk = 0;
     const client = {
