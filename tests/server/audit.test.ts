@@ -242,9 +242,14 @@ describe("resultFields", () => {
 
   it("metadata tools: items in the tool's own result", () => {
     const none = new CallMetrics();
-    expect(resultFields("list_entities", text([{}, {}, {}]), none)).toEqual({
-      records: 3,
-    });
+    // The tables returned, not the total that passed the filters.
+    expect(
+      resultFields(
+        "list_entities",
+        text({ tables: [{}, {}, {}], total: 900, truncated: true }),
+        none,
+      ),
+    ).toEqual({ records: 3 });
     expect(resultFields("get_entity_metadata", text([{}]), none)).toEqual({
       records: 1,
     });

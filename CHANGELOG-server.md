@@ -12,6 +12,10 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING:** `list_entities` returns a JSON object `{tables, total, truncated}` instead of an array, and at most 500 tables, sorted by `LogicalName`. Each table has `LogicalName`, `EntitySetName`, `DisplayName` as a plain string (`null` when the table has no label) and `Description` as a plain string, only when it is not empty; the label objects and `IsCustomEntity` are gone. `total` counts the tables that passed the prefix and solution filters; when it is over 500, `truncated` is `true` and `hint` says to narrow with `prefix` or `solution`. There is no paging. An unfiltered call on an org with over 2000 tables returned several megabytes, far over what a client accepts as a tool result. The tool's description says so. The audit log's `records` for `list_entities` is the number of tables returned, not `total` (#182).
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed

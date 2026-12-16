@@ -15,7 +15,9 @@ import {
   fetchChoiceAttributesSettled,
   flattenOption,
   flattenOptionSet,
+  localizedLabel,
   OPTION_SET_EXPAND,
+  type OptionLabel,
   type OptionSetSummary,
   type RawOption,
   readOptionSet,
@@ -35,10 +37,64 @@ import type { ToolDeps, ToolRegistrar } from "./types.js";
 const METADATA_ID_CHUNK_SIZE = 50;
 
 const ENTITY_DEFINITION_SELECT =
-  "LogicalName,DisplayName,EntitySetName,Description,IsCustomEntity";
+  "LogicalName,DisplayName,EntitySetName,Description";
+
+/**
+ * The most tables one list_entities call returns. An org holds over 2000, and
+ * a prefix or a solution can match as many; 500 compact entries stay well
+ * under the size of a tool result the client accepts (#182).
+ */
+const LIST_ENTITIES_CAP = 500;
 
 interface EntityDefinitionRow {
   LogicalName?: string;
+  EntitySetName?: string;
+  DisplayName?: OptionLabel;
+  Description?: OptionLabel;
+}
+
+interface TableEntry {
+  LogicalName?: string;
+  EntitySetName?: string;
+  DisplayName: string | null;
+  Description?: string;
+}
+
+function tableEntry(row: EntityDefinitionRow): TableEntry {
+  const description = localizedLabel(row.Description);
+  return {
+    LogicalName: row.LogicalName,
+    EntitySetName: row.EntitySetName,
+    DisplayName: localizedLabel(row.DisplayName),
+    ...(description && { Description: description }),
+  };
+}
+
+const byLogicalName = (a: EntityDefinitionRow, b: EntityDefinitionRow) => {
+  const x = a.LogicalName ?? "";
+  const y = b.LogicalName ?? "";
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
+/**
+ * The first LIST_ENTITIES_CAP tables by LogicalName, the count of all of
+ * them, and how to narrow when some are left out. Dataverse supports neither
+ * $orderby nor $top on /EntityDefinitions, so both happen here.
+ */
+function listResult(rows: EntityDefinitionRow[]) {
+  const total = rows.length;
+  const truncated = total > LIST_ENTITIES_CAP;
+  return {
+    tables: [...rows]
+      .sort(byLogicalName)
+      .slice(0, LIST_ENTITIES_CAP)
+      .map(tableEntry),
+    total,
+    truncated,
+    ...(truncated && {
+      hint: `Showing the first ${LIST_ENTITIES_CAP} of ${total} tables by LogicalName. Pass prefix (the start of a logical name, e.g. 'contact') or solution to narrow the list.`,
+    }),
+  };
 }
 
 async function getEntityIdsInSolution(
@@ -140,9 +196,8 @@ export function registerMetadataReadTools(
   server.registerTool(
     "list_entities",
     {
-      // Rewrite the field list and the unfiltered-size sentence when #182 lands.
       description:
-        "List tables, read-only, as a JSON array of LogicalName, DisplayName, EntitySetName, Description and IsCustomEntity. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list holds every table in the org and is very large. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_metadata shows a table's columns.",
+        "List tables, read-only, as a JSON object {tables, total, truncated}. Each table has LogicalName, EntitySetName, DisplayName (null when the table has no label) and Description (only when not empty). tables holds at most 500 tables, sorted by LogicalName; total counts every table that passed the filters. When total is over 500, truncated is true and hint says how to narrow: there is no paging, pass prefix or solution to see the rest. The prefix and solution filters have server defaults (see each field); with no filter in effect, the list covers every table in the org. A solution that does not exist is an error. EntitySetName is the entity_set of the record tools; get_entity_metadata shows a table's columns.",
       inputSchema: LIST_ENTITIES_INPUT,
     },
     async ({ prefix, solution }) => {
@@ -164,7 +219,7 @@ export function registerMetadataReadTools(
         content: [
           {
             type: "text" as const,
-            text: JSON.stringify(filterByPrefix(entities), null, 2),
+            text: JSON.stringify(listResult(filterByPrefix(entities)), null, 2),
           },
         ],
       });
@@ -174,11 +229,7 @@ export function registerMetadataReadTools(
           client,
           effectiveSolution,
         );
-        if (entityIds.length === 0) {
-          return {
-            content: [{ type: "text" as const, text: "[]" }],
-          };
-        }
+        if (entityIds.length === 0) return asJson([]);
         const entities: EntityDefinitionRow[] = [];
         for (let i = 0; i < entityIds.length; i += METADATA_ID_CHUNK_SIZE) {
           const chunk = entityIds.slice(i, i + METADATA_ID_CHUNK_SIZE);

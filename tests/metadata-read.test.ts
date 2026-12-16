@@ -16,6 +16,14 @@ const DATAVERSE_404 = {
   error: { class: "DataverseApiError", status: 404, code: "0x80060888" },
 };
 
+// The LogicalNames of a list_entities result, in its order.
+const names = (result: { content: Array<{ text: string }> }) =>
+  JSON.parse(result.content[0]!.text).tables.map(
+    (e: { LogicalName: string }) => e.LogicalName,
+  );
+
+const EMPTY = { tables: [], total: 0, truncated: false };
+
 describe("list_entities filters", () => {
   it("applies the prefix client-side when no solution is set", async () => {
     // Metadata entities answer HTTP 501 to `startswith`, so the filter must not
@@ -47,11 +55,7 @@ describe("list_entities filters", () => {
     expect(qs.get("$filter")).toBeNull();
 
     // The prefix is honoured — just on the rows that came back
-    const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.map((e: { LogicalName: string }) => e.LogicalName)).toEqual([
-      "contoso_x",
-      "contoso_y",
-    ]);
+    expect(names(result)).toEqual(["contoso_x", "contoso_y"]);
   });
 
   it("returns every table when neither filter is set", async () => {
@@ -65,7 +69,14 @@ describe("list_entities filters", () => {
 
     const result = await server.tools.get("list_entities")!.handler({});
     expect(client.get).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(result.content[0].text)).toHaveLength(2);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      tables: [
+        { LogicalName: "account", DisplayName: null },
+        { LogicalName: "contoso_x", DisplayName: null },
+      ],
+      total: 2,
+      truncated: false,
+    });
   });
 
   it("follows @odata.nextLink when the unfiltered read is paginated", async () => {
@@ -96,11 +107,7 @@ describe("list_entities filters", () => {
     expect(client.get.mock.calls[1][0]).toBe(nextLink);
 
     // A table on page 2 must survive the prefix filter
-    expect(
-      JSON.parse(result.content[0].text).map(
-        (e: { LogicalName: string }) => e.LogicalName,
-      ),
-    ).toEqual(["contoso_a", "contoso_b"]);
+    expect(names(result)).toEqual(["contoso_a", "contoso_b"]);
   });
 
   it("resolves solution to entity MetadataIds and filters", async () => {
@@ -215,7 +222,7 @@ describe("list_entities filters", () => {
       solutionsUrl.slice(solutionsUrl.indexOf("?") + 1),
     );
     expect(solutionsQs.get("$filter")).toBe("uniquename eq 'DefaultSol'");
-    expect(result.content[0].text).toBe("[]");
+    expect(JSON.parse(result.content[0].text)).toEqual(EMPTY);
   });
 
   it("empty-string solution parameter disables default solution filter", async () => {
@@ -261,7 +268,7 @@ describe("list_entities filters", () => {
       .get("list_entities")!
       .handler({ solution: "Empty" });
     expect(client.get).toHaveBeenCalledTimes(2);
-    expect(result.content[0].text).toBe("[]");
+    expect(JSON.parse(result.content[0].text)).toEqual(EMPTY);
   });
 
   it("follows @odata.nextLink when solutioncomponents is paginated", async () => {
@@ -321,6 +328,177 @@ describe("list_entities filters", () => {
 
     // 1 solutions + 1 components + ceil(120 / 50) = 3 entity chunks = 5 total
     expect(client.get).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("list_entities result", () => {
+  const CAP = 500;
+  // `count` tables named table_0000…, handed out in reverse order so that
+  // the sort is visible.
+  const rows = (count: number, prefix = "table_") =>
+    Array.from({ length: count }, (_, i) => ({
+      LogicalName: `${prefix}${String(count - 1 - i).padStart(4, "0")}`,
+      EntitySetName: `${prefix}${String(count - 1 - i).padStart(4, "0")}s`,
+    }));
+  const parse = (result: { content: Array<{ text: string }> }) =>
+    JSON.parse(result.content[0]!.text);
+  const expectCapped = (
+    parsed: Record<string, unknown> & {
+      tables: Array<{ LogicalName: string }>;
+    },
+    total: number,
+    prefix = "table_",
+  ) => {
+    expect(parsed.tables).toHaveLength(CAP);
+    expect(parsed.tables.at(0)?.LogicalName).toBe(`${prefix}0000`);
+    expect(parsed.tables.at(CAP - 1)?.LogicalName).toBe(
+      `${prefix}${String(CAP - 1).padStart(4, "0")}`,
+    );
+    expect(parsed.total).toBe(total);
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.hint).toContain(`first ${CAP} of ${total}`);
+    expect(parsed.hint).toMatch(/prefix/);
+    expect(parsed.hint).toMatch(/solution/);
+  };
+
+  it("bounds an unfiltered call over the cap, sorted, and says it is incomplete", async () => {
+    const server = createMockServer();
+    const client = {
+      get: vi.fn().mockResolvedValue({ value: rows(CAP + 234) }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const parsed = parse(await server.tools.get("list_entities")!.handler({}));
+    expectCapped(parsed, CAP + 234);
+    const sorted = [...parsed.tables].map((t) => t.LogicalName).sort();
+    expect(
+      parsed.tables.map((t: { LogicalName: string }) => t.LogicalName),
+    ).toEqual(sorted);
+  });
+
+  it("bounds a prefix call over the cap", async () => {
+    const server = createMockServer();
+    const client = {
+      get: vi.fn().mockResolvedValue({
+        value: [...rows(CAP + 1, "msdyn_"), ...rows(10, "account")],
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const parsed = parse(
+      await server.tools.get("list_entities")!.handler({ prefix: "msdyn_" }),
+    );
+    expectCapped(parsed, CAP + 1, "msdyn_");
+  });
+
+  it("bounds a solution call over the cap", async () => {
+    const server = createMockServer();
+    const ids = Array.from(
+      { length: CAP + 50 },
+      (_, i) => `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`,
+    );
+    const all = rows(CAP + 50);
+    let chunk = 0;
+    const client = {
+      get: vi.fn(async (url: string) => {
+        if (url.startsWith("/solutions?"))
+          return {
+            value: [{ solutionid: "11111111-1111-1111-1111-111111111111" }],
+          };
+        if (url.startsWith("/solutioncomponents?"))
+          return { value: ids.map((objectid) => ({ objectid })) };
+        const value = all.slice(chunk * 50, chunk * 50 + 50);
+        chunk++;
+        return { value };
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const parsed = parse(
+      await server.tools.get("list_entities")!.handler({ solution: "Big" }),
+    );
+    expectCapped(parsed, CAP + 50);
+  });
+
+  it("returns every table, not truncated, at the cap", async () => {
+    const server = createMockServer();
+    const client = {
+      get: vi.fn().mockResolvedValue({ value: rows(CAP) }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const parsed = parse(await server.tools.get("list_entities")!.handler({}));
+    expect(parsed.tables).toHaveLength(CAP);
+    expect(parsed.total).toBe(CAP);
+    expect(parsed.truncated).toBe(false);
+    expect(parsed).not.toHaveProperty("hint");
+  });
+
+  it("flattens labels, omits an empty description and gives null for a missing display name", async () => {
+    const label = (text: string) => ({
+      LocalizedLabels: [
+        { Label: text, LanguageCode: 1033, IsManaged: true, MetadataId: "x" },
+      ],
+      UserLocalizedLabel: {
+        Label: text,
+        LanguageCode: 1033,
+        IsManaged: true,
+        MetadataId: "x",
+      },
+    });
+    const server = createMockServer();
+    const client = {
+      get: vi.fn().mockResolvedValue({
+        value: [
+          {
+            LogicalName: "contact",
+            EntitySetName: "contacts",
+            DisplayName: label("Contact"),
+            Description: label(
+              "Person with whom a business unit has a relationship.",
+            ),
+          },
+          {
+            LogicalName: "account",
+            EntitySetName: "accounts",
+            DisplayName: label("Account"),
+            Description: label(""),
+          },
+          {
+            LogicalName: "bare",
+            EntitySetName: "bares",
+            DisplayName: { LocalizedLabels: [], UserLocalizedLabel: null },
+            Description: { LocalizedLabels: [], UserLocalizedLabel: null },
+          },
+        ],
+      }),
+    } as any;
+    registerAllTools(server, { client, ...stdio() });
+
+    const result = await server.tools.get("list_entities")!.handler({});
+    const url = client.get.mock.calls[0][0] as string;
+    const qs = new URLSearchParams(url.slice(url.indexOf("?") + 1));
+    expect(qs.get("$select")).toBe(
+      "LogicalName,DisplayName,EntitySetName,Description",
+    );
+    expect(parse(result)).toEqual({
+      tables: [
+        {
+          LogicalName: "account",
+          EntitySetName: "accounts",
+          DisplayName: "Account",
+        },
+        { LogicalName: "bare", EntitySetName: "bares", DisplayName: null },
+        {
+          LogicalName: "contact",
+          EntitySetName: "contacts",
+          DisplayName: "Contact",
+          Description: "Person with whom a business unit has a relationship.",
+        },
+      ],
+      total: 3,
+      truncated: false,
+    });
   });
 });
 
