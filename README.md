@@ -16,7 +16,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 |------|-------------|
 | `list_entities` | List Dataverse tables (logical, entity set and display names), at most 500 by logical name, with optional prefix and solution filters to narrow |
 | `list_solutions` | List Dataverse solutions (use `uniquename` to filter `list_entities`) |
-| `get_entity_metadata` | Get attributes of a specific table — choice columns carry an `option_set` summary |
+| `get_entity_metadata` | List the columns of a table: name, type, display name, required level, custom or not, description; choice columns carry an `option_set` summary. Derived columns (such as a lookup's name column) only with `include_derived`; `custom_only` keeps custom columns |
 | `get_attribute_metadata` | Get the definition of one column with its type-specific limits (`MaxLength`, `MinValue`/`MaxValue`, `Format`, …) |
 | `query_records` | Query records with OData $filter, $select, $orderby, $expand, and either $top or a page size; a result longer than one page returns a cursor for the next page |
 | `get_record` | Get a single record by ID |

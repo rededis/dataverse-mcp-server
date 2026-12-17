@@ -799,6 +799,101 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(1);
   });
 
+  it("returns labels as strings and RequiredLevel as its value, unindented", async () => {
+    const server = createMockServer();
+    const client = metadataClient([
+      {
+        LogicalName: "contoso_region",
+        AttributeType: "String",
+        IsCustomAttribute: true,
+        DisplayName: {
+          LocalizedLabels: [
+            { Label: "Region", LanguageCode: 1033, MetadataId: "m1" },
+          ],
+          UserLocalizedLabel: {
+            Label: "Region",
+            LanguageCode: 1033,
+            MetadataId: "m1",
+          },
+        },
+        Description: {
+          LocalizedLabels: [{ Label: "Sales region", LanguageCode: 1033 }],
+          UserLocalizedLabel: null,
+        },
+        RequiredLevel: {
+          Value: "ApplicationRequired",
+          CanBeChanged: true,
+          ManagedPropertyLogicalName: "canmodifyrequirementlevelsettings",
+        },
+      },
+      {
+        LogicalName: "contoso_note",
+        AttributeType: "Memo",
+        IsCustomAttribute: true,
+        DisplayName: { LocalizedLabels: [], UserLocalizedLabel: null },
+        Description: { LocalizedLabels: [], UserLocalizedLabel: null },
+        RequiredLevel: { Value: "None", CanBeChanged: true },
+      },
+    ]);
+    registerAllTools(server, { client, ...stdio() });
+
+    const result = await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "contoso_widget" });
+
+    const text = result.content[0].text;
+    expect(text).not.toContain("\n");
+    expect(JSON.parse(text)).toEqual([
+      {
+        LogicalName: "contoso_region",
+        AttributeType: "String",
+        DisplayName: "Region",
+        RequiredLevel: "ApplicationRequired",
+        IsCustomAttribute: true,
+        Description: "Sales region",
+      },
+      {
+        LogicalName: "contoso_note",
+        AttributeType: "Memo",
+        DisplayName: null,
+        RequiredLevel: "None",
+        IsCustomAttribute: true,
+      },
+    ]);
+  });
+
+  // Every request the call sends, the base one and the four casts, carries
+  // the same $filter, so a warning never names a column the result leaves out.
+  function filtersSent(client: { get: { mock: { calls: unknown[][] } } }) {
+    return client.get.mock.calls.map((c) => {
+      const url = c[0] as string;
+      return new URLSearchParams(url.slice(url.indexOf("?") + 1)).get(
+        "$filter",
+      );
+    });
+  }
+
+  it.each([
+    [{}, "AttributeOf eq null"],
+    [{ include_derived: false, custom_only: false }, "AttributeOf eq null"],
+    [{ include_derived: true }, null],
+    [
+      { custom_only: true },
+      "AttributeOf eq null and IsCustomAttribute eq true",
+    ],
+    [{ include_derived: true, custom_only: true }, "IsCustomAttribute eq true"],
+  ])("with %j filters every request by %j", async (flags, filter) => {
+    const server = createMockServer();
+    const client = metadataClient([STRING_ATTR]);
+    registerAllTools(server, { client, ...stdio() });
+
+    await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "contact", ...flags });
+
+    expect(filtersSent(client)).toEqual(Array(5).fill(filter));
+  });
+
   // The create_entity timeout hints tell the agent to look for this answer.
   it("names the table when the table does not exist", async () => {
     const server = createMockServer();
