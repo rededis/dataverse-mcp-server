@@ -60,13 +60,30 @@ interface TableEntry {
   Description?: string;
 }
 
-function tableEntry(row: EntityDefinitionRow): TableEntry {
+/**
+ * DisplayName and Description as plain strings, the way list_entities and
+ * get_entity_metadata both return them: DisplayName null without a label,
+ * Description only when not empty.
+ */
+function labels(row: {
+  DisplayName?: OptionLabel;
+  Description?: OptionLabel;
+}): {
+  DisplayName: string | null;
+  Description?: string;
+} {
   const description = localizedLabel(row.Description);
+  return {
+    DisplayName: localizedLabel(row.DisplayName),
+    ...(description && { Description: description }),
+  };
+}
+
+function tableEntry(row: EntityDefinitionRow): TableEntry {
   return {
     LogicalName: row.LogicalName,
     EntitySetName: row.EntitySetName,
-    DisplayName: localizedLabel(row.DisplayName),
-    ...(description && { Description: description }),
+    ...labels(row),
   };
 }
 
@@ -195,14 +212,14 @@ function columnEntry(
   row: AttributeRow,
   optionSet: OptionSetSummary | undefined,
 ): ColumnEntry {
-  const description = localizedLabel(row.Description);
+  const { DisplayName, Description } = labels(row);
   return {
     LogicalName: row.LogicalName,
     AttributeType: row.AttributeType,
-    DisplayName: localizedLabel(row.DisplayName),
+    DisplayName,
     RequiredLevel: row.RequiredLevel?.Value,
     IsCustomAttribute: row.IsCustomAttribute,
-    ...(description && { Description: description }),
+    ...(Description !== undefined && { Description }),
     ...(optionSet && { option_set: optionSet }),
   };
 }
@@ -212,13 +229,16 @@ function columnEntry(
  * Dataverse to the base request and the choice casts alike, so a warning
  * about a choice column never names one the result leaves out.
  */
-function columnFilter(
-  includeDerived: boolean,
-  customOnly: boolean,
-): string | undefined {
+function columnFilter({
+  include_derived,
+  custom_only,
+}: {
+  include_derived?: boolean;
+  custom_only?: boolean;
+}): string | undefined {
   const conditions = [
-    ...(includeDerived ? [] : ["AttributeOf eq null"]),
-    ...(customOnly ? ["IsCustomAttribute eq true"] : []),
+    ...(include_derived === true ? [] : ["AttributeOf eq null"]),
+    ...(custom_only === true ? ["IsCustomAttribute eq true"] : []),
   ];
   return conditions.length > 0 ? conditions.join(" and ") : undefined;
 }
@@ -345,10 +365,7 @@ export function registerMetadataReadTools(
       assertLogicalName(entity_logical_name, "entity logical name");
       const escaped = escapeODataString(entity_logical_name);
       const attributesPath = `/EntityDefinitions(LogicalName='${escaped}')/Attributes`;
-      const $filter = columnFilter(
-        include_derived === true,
-        custom_only === true,
-      );
+      const $filter = columnFilter({ include_derived, custom_only });
       const query = buildODataQuery({ $select: ATTRIBUTE_SELECT, $filter });
       // OptionSet cannot be expanded on the plain /Attributes collection — it is
       // declared on a derived type — so the choice columns are fetched separately
