@@ -541,6 +541,8 @@ line is built:
   (#212). A result without such a list, like
   the sentence `list_record_documents` gives for a record without a
   document folder, has no `records`. _Added 2026-11-28 (#200)._
+  `list_entities` counts the tables it returns, at most its cap, not the
+  `total` that passed its filters. _Added 2026-12-16 (#182)._
 - `dataverseRequests` counts HTTP requests sent to Dataverse, resends after
   a 429 included (so `retries` is also part of it), and the entity-set
   lookup a call caused. A request the concurrency limit or a throttling

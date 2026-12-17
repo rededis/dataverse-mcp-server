@@ -330,6 +330,9 @@ export function resultFields(
       return metrics.records === undefined ? {} : { records: metrics.records };
     case "get_picklist_options":
       return countOf(result, "options");
+    // The tables returned, not the total that passed the filters.
+    case "list_entities":
+      return countOf(result, "tables");
     // The files listed. A record without a folder gets a sentence, which
     // carries no count.
     case "list_record_documents":

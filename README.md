@@ -14,7 +14,7 @@ MCP (Model Context Protocol) server for Microsoft Dataverse — the data platfor
 ### Data operations
 | Tool | Description |
 |------|-------------|
-| `list_entities` | List Dataverse tables with optional prefix and solution filters |
+| `list_entities` | List Dataverse tables (logical, entity set and display names), at most 500 by logical name, with optional prefix and solution filters to narrow |
 | `list_solutions` | List Dataverse solutions (use `uniquename` to filter `list_entities`) |
 | `get_entity_metadata` | Get attributes of a specific table — choice columns carry an `option_set` summary |
 | `get_attribute_metadata` | Get the definition of one column with its type-specific limits (`MaxLength`, `MinValue`/`MaxValue`, `Format`, …) |
