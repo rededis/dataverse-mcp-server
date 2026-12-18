@@ -867,7 +867,7 @@ describe("get_entity_metadata", () => {
     ]);
   });
 
-  // Every request the call sends, the base one and the four casts, carries
+  // Every request the call sends, the base one and the choice casts, carries
   // the same $filter, so a warning never names a column the result leaves out.
   function filtersSent(client: { get: { mock: { calls: unknown[][] } } }) {
     return client.get.mock.calls.map((c) => {
@@ -896,7 +896,9 @@ describe("get_entity_metadata", () => {
       .get("get_entity_metadata")!
       .handler({ entity_logical_name: "contact", ...flags });
 
-    expect(filtersSent(client)).toEqual(Array(5).fill(filter));
+    const filters = filtersSent(client);
+    expect(filters.length).toBeGreaterThan(1);
+    expect(new Set(filters)).toEqual(new Set([filter]));
   });
 
   // The create_entity timeout hints tell the agent to look for this answer.

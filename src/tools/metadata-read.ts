@@ -214,17 +214,15 @@ function columnEntry(
   row: AttributeRow,
   optionSet: OptionSetSummary | undefined,
 ): ColumnEntry {
-  const { DisplayName, Description } = labels(row);
   return {
     LogicalName: row.LogicalName,
     AttributeType: row.AttributeType,
     // Virtual alone covers multi-select choice, image and file columns; the
     // type name tells them apart.
     AttributeTypeName: row.AttributeTypeName?.Value,
-    DisplayName,
+    ...labels(row),
     RequiredLevel: row.RequiredLevel?.Value,
     IsCustomAttribute: row.IsCustomAttribute,
-    ...(Description !== undefined && { Description }),
     ...(optionSet && { option_set: optionSet }),
   };
 }

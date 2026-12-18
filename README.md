@@ -99,6 +99,10 @@ The lookup covers Choice, Status, State and MultiSelect columns, so `statecode` 
 {
   "LogicalName": "contoso_origin",
   "AttributeType": "Picklist",
+  "AttributeTypeName": "PicklistType",
+  "DisplayName": "Origin",
+  "RequiredLevel": "None",
+  "IsCustomAttribute": true,
   "option_set": { "name": "contoso_origin", "is_global": true, "metadata_id": "77777777-…", "option_count": 6 }
 }
 ```
