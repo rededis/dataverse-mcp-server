@@ -181,11 +181,12 @@ const GET_ENTITY_METADATA_INPUT = z.object({
 });
 
 const ATTRIBUTE_SELECT =
-  "LogicalName,AttributeType,DisplayName,RequiredLevel,IsCustomAttribute,Description";
+  "LogicalName,AttributeType,AttributeTypeName,DisplayName,RequiredLevel,IsCustomAttribute,Description";
 
 interface AttributeRow {
   LogicalName: string;
   AttributeType?: string;
+  AttributeTypeName?: { Value?: string };
   DisplayName?: OptionLabel;
   RequiredLevel?: { Value?: string };
   IsCustomAttribute?: boolean;
@@ -195,6 +196,7 @@ interface AttributeRow {
 interface ColumnEntry {
   LogicalName: string;
   AttributeType?: string;
+  AttributeTypeName?: string;
   DisplayName: string | null;
   RequiredLevel?: string;
   IsCustomAttribute?: boolean;
@@ -216,6 +218,9 @@ function columnEntry(
   return {
     LogicalName: row.LogicalName,
     AttributeType: row.AttributeType,
+    // Virtual alone covers multi-select choice, image and file columns; the
+    // type name tells them apart.
+    AttributeTypeName: row.AttributeTypeName?.Value,
     DisplayName,
     RequiredLevel: row.RequiredLevel?.Value,
     IsCustomAttribute: row.IsCustomAttribute,
@@ -358,7 +363,7 @@ export function registerMetadataReadTools(
     "get_entity_metadata",
     {
       description:
-        "List the columns of a Dataverse table, read-only, as a JSON array. Each column has LogicalName, AttributeType, DisplayName (null when the column has no label), RequiredLevel (None, SystemRequired, ApplicationRequired or Recommended), IsCustomAttribute and Description (only when not empty). Derived columns, which Dataverse builds from another column (such as the name column of a lookup), are left out unless include_derived is true; custom_only keeps only custom columns. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one call shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. A table that does not exist is an error. For the length and other limits of one column, use get_attribute_metadata.",
+        "List the columns of a Dataverse table, read-only, as a JSON array. Each column has LogicalName, AttributeType, AttributeTypeName (which tells apart the columns AttributeType calls Virtual, such as MultiSelectPicklistType, ImageType and FileType), DisplayName (null when the column has no label), RequiredLevel (None, SystemRequired, ApplicationRequired or Recommended), IsCustomAttribute and Description (only when not empty). Derived columns, which Dataverse builds from another column (such as the name column of a lookup), are left out unless include_derived is true; custom_only keeps only custom columns. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one call shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. A table that does not exist is an error. For the length and other limits of one column, use get_attribute_metadata.",
       inputSchema: GET_ENTITY_METADATA_INPUT,
     },
     async ({ entity_logical_name, include_derived, custom_only }) => {

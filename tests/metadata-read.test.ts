@@ -799,12 +799,14 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(1);
   });
 
-  it("returns labels as strings and RequiredLevel as its value, unindented", async () => {
+  it("returns labels as strings, RequiredLevel and AttributeTypeName as their values, unindented", async () => {
     const server = createMockServer();
     const client = metadataClient([
       {
+        "@odata.type": "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
         LogicalName: "contoso_region",
         AttributeType: "String",
+        AttributeTypeName: { Value: "StringType" },
         IsCustomAttribute: true,
         DisplayName: {
           LocalizedLabels: [
@@ -827,8 +829,9 @@ describe("get_entity_metadata", () => {
         },
       },
       {
-        LogicalName: "contoso_note",
-        AttributeType: "Memo",
+        LogicalName: "contoso_tags",
+        AttributeType: "Virtual",
+        AttributeTypeName: { Value: "MultiSelectPicklistType" },
         IsCustomAttribute: true,
         DisplayName: { LocalizedLabels: [], UserLocalizedLabel: null },
         Description: { LocalizedLabels: [], UserLocalizedLabel: null },
@@ -847,14 +850,16 @@ describe("get_entity_metadata", () => {
       {
         LogicalName: "contoso_region",
         AttributeType: "String",
+        AttributeTypeName: "StringType",
         DisplayName: "Region",
         RequiredLevel: "ApplicationRequired",
         IsCustomAttribute: true,
         Description: "Sales region",
       },
       {
-        LogicalName: "contoso_note",
-        AttributeType: "Memo",
+        LogicalName: "contoso_tags",
+        AttributeType: "Virtual",
+        AttributeTypeName: "MultiSelectPicklistType",
         DisplayName: null,
         RequiredLevel: "None",
         IsCustomAttribute: true,
