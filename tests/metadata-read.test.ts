@@ -799,6 +799,108 @@ describe("get_entity_metadata", () => {
     expect(result.content).toHaveLength(1);
   });
 
+  it("returns labels as strings, RequiredLevel and AttributeTypeName as their values, unindented", async () => {
+    const server = createMockServer();
+    const client = metadataClient([
+      {
+        "@odata.type": "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+        LogicalName: "contoso_region",
+        AttributeType: "String",
+        AttributeTypeName: { Value: "StringType" },
+        IsCustomAttribute: true,
+        DisplayName: {
+          LocalizedLabels: [
+            { Label: "Region", LanguageCode: 1033, MetadataId: "m1" },
+          ],
+          UserLocalizedLabel: {
+            Label: "Region",
+            LanguageCode: 1033,
+            MetadataId: "m1",
+          },
+        },
+        Description: {
+          LocalizedLabels: [{ Label: "Sales region", LanguageCode: 1033 }],
+          UserLocalizedLabel: null,
+        },
+        RequiredLevel: {
+          Value: "ApplicationRequired",
+          CanBeChanged: true,
+          ManagedPropertyLogicalName: "canmodifyrequirementlevelsettings",
+        },
+      },
+      {
+        LogicalName: "contoso_tags",
+        AttributeType: "Virtual",
+        AttributeTypeName: { Value: "MultiSelectPicklistType" },
+        IsCustomAttribute: true,
+        DisplayName: { LocalizedLabels: [], UserLocalizedLabel: null },
+        Description: { LocalizedLabels: [], UserLocalizedLabel: null },
+        RequiredLevel: { Value: "None", CanBeChanged: true },
+      },
+    ]);
+    registerAllTools(server, { client, ...stdio() });
+
+    const result = await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "contoso_widget" });
+
+    const text = result.content[0].text;
+    expect(text).not.toContain("\n");
+    expect(JSON.parse(text)).toEqual([
+      {
+        LogicalName: "contoso_region",
+        AttributeType: "String",
+        AttributeTypeName: "StringType",
+        DisplayName: "Region",
+        RequiredLevel: "ApplicationRequired",
+        IsCustomAttribute: true,
+        Description: "Sales region",
+      },
+      {
+        LogicalName: "contoso_tags",
+        AttributeType: "Virtual",
+        AttributeTypeName: "MultiSelectPicklistType",
+        DisplayName: null,
+        RequiredLevel: "None",
+        IsCustomAttribute: true,
+      },
+    ]);
+  });
+
+  // Every request the call sends, the base one and the choice casts, carries
+  // the same $filter, so a warning never names a column the result leaves out.
+  function filtersSent(client: { get: { mock: { calls: unknown[][] } } }) {
+    return client.get.mock.calls.map((c) => {
+      const url = c[0] as string;
+      return new URLSearchParams(url.slice(url.indexOf("?") + 1)).get(
+        "$filter",
+      );
+    });
+  }
+
+  it.each([
+    [{}, "AttributeOf eq null"],
+    [{ include_derived: false, custom_only: false }, "AttributeOf eq null"],
+    [{ include_derived: true }, null],
+    [
+      { custom_only: true },
+      "AttributeOf eq null and IsCustomAttribute eq true",
+    ],
+    [{ include_derived: true, custom_only: true }, "IsCustomAttribute eq true"],
+  ])("with %j filters every request by %j", async (flags, filter) => {
+    const server = createMockServer();
+    const client = metadataClient([STRING_ATTR]);
+    registerAllTools(server, { client, ...stdio() });
+
+    await server.tools
+      .get("get_entity_metadata")!
+      .handler({ entity_logical_name: "contact", ...flags });
+
+    const filters = filtersSent(client);
+    expect(filters.length).toBeGreaterThan(1);
+    expect(new Set(filters)).toEqual(new Set([filter]));
+  });
+
   // The create_entity timeout hints tell the agent to look for this answer.
   it("names the table when the table does not exist", async () => {
     const server = createMockServer();

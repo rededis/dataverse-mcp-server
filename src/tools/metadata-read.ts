@@ -60,13 +60,30 @@ interface TableEntry {
   Description?: string;
 }
 
-function tableEntry(row: EntityDefinitionRow): TableEntry {
+/**
+ * DisplayName and Description as plain strings, the way list_entities and
+ * get_entity_metadata both return them: DisplayName null without a label,
+ * Description only when not empty.
+ */
+function labels(row: {
+  DisplayName?: OptionLabel;
+  Description?: OptionLabel;
+}): {
+  DisplayName: string | null;
+  Description?: string;
+} {
   const description = localizedLabel(row.Description);
+  return {
+    DisplayName: localizedLabel(row.DisplayName),
+    ...(description && { Description: description }),
+  };
+}
+
+function tableEntry(row: EntityDefinitionRow): TableEntry {
   return {
     LogicalName: row.LogicalName,
     EntitySetName: row.EntitySetName,
-    DisplayName: localizedLabel(row.DisplayName),
-    ...(description && { Description: description }),
+    ...labels(row),
   };
 }
 
@@ -149,7 +166,85 @@ const GET_ENTITY_METADATA_INPUT = z.object({
     .describe(
       "Logical name of the entity (e.g. 'account', 'contact', 'contoso_bankaccount')",
     ),
+  include_derived: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also return derived columns: those Dataverse builds from another column (AttributeOf is set), such as the name and yominame columns of a lookup. Default false: they are left out.",
+    ),
+  custom_only: z
+    .boolean()
+    .optional()
+    .describe(
+      "Return only custom columns (IsCustomAttribute true). Default false: system and custom columns. Combines with include_derived.",
+    ),
 });
+
+const ATTRIBUTE_SELECT =
+  "LogicalName,AttributeType,AttributeTypeName,DisplayName,RequiredLevel,IsCustomAttribute,Description";
+
+interface AttributeRow {
+  LogicalName: string;
+  AttributeType?: string;
+  AttributeTypeName?: { Value?: string };
+  DisplayName?: OptionLabel;
+  RequiredLevel?: { Value?: string };
+  IsCustomAttribute?: boolean;
+  Description?: OptionLabel;
+}
+
+interface ColumnEntry {
+  LogicalName: string;
+  AttributeType?: string;
+  AttributeTypeName?: string;
+  DisplayName: string | null;
+  RequiredLevel?: string;
+  IsCustomAttribute?: boolean;
+  Description?: string;
+  option_set?: OptionSetSummary;
+}
+
+/**
+ * One column with its labels as plain strings and RequiredLevel as its value.
+ * The label objects repeat each label with its language code, metadata id and
+ * flags no caller reads, and put a system table's columns several times over
+ * the size of a tool result the client accepts (#63).
+ */
+function columnEntry(
+  row: AttributeRow,
+  optionSet: OptionSetSummary | undefined,
+): ColumnEntry {
+  return {
+    LogicalName: row.LogicalName,
+    AttributeType: row.AttributeType,
+    // Virtual alone covers multi-select choice, image and file columns; the
+    // type name tells them apart.
+    AttributeTypeName: row.AttributeTypeName?.Value,
+    ...labels(row),
+    RequiredLevel: row.RequiredLevel?.Value,
+    IsCustomAttribute: row.IsCustomAttribute,
+    ...(optionSet && { option_set: optionSet }),
+  };
+}
+
+/**
+ * The $filter for the columns a get_entity_metadata call asks for, applied by
+ * Dataverse to the base request and the choice casts alike, so a warning
+ * about a choice column never names one the result leaves out.
+ */
+function columnFilter({
+  include_derived,
+  custom_only,
+}: {
+  include_derived?: boolean;
+  custom_only?: boolean;
+}): string | undefined {
+  const conditions = [
+    ...(include_derived === true ? [] : ["AttributeOf eq null"]),
+    ...(custom_only === true ? ["IsCustomAttribute eq true"] : []),
+  ];
+  return conditions.length > 0 ? conditions.join(" and ") : undefined;
+}
 
 const LIST_ENTITY_KEYS_INPUT = z.object({
   entity_logical_name: z.string().describe("Logical name of the entity"),
@@ -266,30 +361,29 @@ export function registerMetadataReadTools(
     "get_entity_metadata",
     {
       description:
-        "Get attributes (columns) of a specific Dataverse table. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one dump shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. A table that does not exist is an error. For the length and other limits of one column, use get_attribute_metadata.",
+        "List the columns of a Dataverse table, read-only, as a JSON array. Each column has LogicalName, AttributeType, AttributeTypeName (which tells apart the columns AttributeType calls Virtual, such as MultiSelectPicklistType, ImageType and FileType), DisplayName (null when the column has no label), RequiredLevel (None, SystemRequired, ApplicationRequired or Recommended), IsCustomAttribute and Description (only when not empty). Derived columns, which Dataverse builds from another column (such as the name column of a lookup), are left out unless include_derived is true; custom_only keeps only custom columns. Choice-style columns (Choice, Status, State, MultiSelect) carry an option_set summary with is_global and option_count, so one call shows which choice lists are shared org-wide. Read the option values per column with get_picklist_options. A table that does not exist is an error. For the length and other limits of one column, use get_attribute_metadata.",
       inputSchema: GET_ENTITY_METADATA_INPUT,
     },
-    async ({ entity_logical_name }) => {
+    async ({ entity_logical_name, include_derived, custom_only }) => {
       assertLogicalName(entity_logical_name, "entity logical name");
       const escaped = escapeODataString(entity_logical_name);
       const attributesPath = `/EntityDefinitions(LogicalName='${escaped}')/Attributes`;
-      const query = buildODataQuery({
-        $select:
-          "LogicalName,AttributeType,DisplayName,RequiredLevel,IsCustomAttribute,Description",
-      });
+      const $filter = columnFilter({ include_derived, custom_only });
+      const query = buildODataQuery({ $select: ATTRIBUTE_SELECT, $filter });
       // OptionSet cannot be expanded on the plain /Attributes collection — it is
       // declared on a derived type — so the choice columns are fetched separately
       // through type casts and merged onto the base rows by LogicalName.
       const optionSetQuery = buildODataQuery({
         $select: "LogicalName",
         $expand: OPTION_SET_EXPAND,
+        $filter,
       });
       // The base attribute list is this tool's actual contract; the OptionSet
       // lookups only enrich it. A failure in one of the four cast requests must not
       // cost the caller the column list, so the fan-out degrades instead of
       // rejecting — but any degradation is reported, because a silently missing
       // option_set would read as "this column has no options".
-      let base: { value: Array<Record<string, unknown>> };
+      let base: { value: AttributeRow[] };
       let choice: Awaited<ReturnType<typeof fetchChoiceAttributesSettled>>;
       try {
         [base, choice] = await Promise.all([
@@ -325,14 +419,15 @@ export function registerMetadataReadTools(
       // Options are fetched but deliberately not returned: a table like account has
       // dozens of choice columns, and inlining every option list would blow past the
       // tool-result size limit. Only the count travels back.
-      const attributes = base.value.map((attr) => {
-        const summary = summaries.get(attr.LogicalName as string);
-        return summary ? { ...attr, option_set: summary } : attr;
-      });
+      const attributes = base.value.map((attr) =>
+        columnEntry(attr, summaries.get(attr.LogicalName)),
+      );
 
-      // The JSON stays in content[0] so callers can keep parsing the first block.
+      // The JSON stays in content[0] so callers can keep parsing the first
+      // block. Not indented: on a system table the indentation alone was over
+      // a quarter of the result (#63).
       const content = [
-        { type: "text" as const, text: JSON.stringify(attributes, null, 2) },
+        { type: "text" as const, text: JSON.stringify(attributes) },
       ];
       if (choice.failed.length > 0 || unresolved.length > 0) {
         const reasons: string[] = [];
@@ -467,7 +562,7 @@ export function registerMetadataReadTools(
     "get_attribute_metadata",
     {
       description:
-        "Read the definition of one column, read-only, as the JSON Dataverse returns for its type (@odata.type), with every property of that type. Its limits come with it: MaxLength for String and Memo columns, the length a write is checked against (not DatabaseLength); MinValue and MaxValue for numbers, rounded to ±9223372036854776000 for BigInt; Precision, Format and the rest. Choice options are not included; read them with get_picklist_options, which also returns the status transitions of a Status column. A table or column that does not exist is an error. Use it before writing a value whose size the column may limit; get_entity_metadata lists all columns of a table.",
+        "Read the definition of one column, read-only, as the JSON Dataverse returns for its type (@odata.type), with every property of that type. Its limits come with it: MaxLength for String and Memo columns, the length a write is checked against (not DatabaseLength); MinValue and MaxValue for numbers, rounded to ±9223372036854776000 for BigInt; Precision, Format and the rest. Choice options are not included; read them with get_picklist_options, which also returns the status transitions of a Status column. A table or column that does not exist is an error. Use it before writing a value whose size the column may limit; get_entity_metadata lists a table's columns, leaving out derived columns unless include_derived is true.",
       inputSchema: GET_ATTRIBUTE_METADATA_INPUT,
     },
     async ({ entity_logical_name, attribute_logical_name }) => {
