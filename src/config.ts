@@ -43,8 +43,7 @@ export const DEFAULT_MAX_RETRY_WAIT_MS = 15_000;
 const MAX_WAIT_MS = 120_000;
 
 type NumberSetting =
-  | { ok: true; value: number | undefined }
-  | { ok: false; problem: string };
+  { ok: true; value: number | undefined } | { ok: false; problem: string };
 
 export type RequestTimeoutSetting = NumberSetting;
 
