@@ -88,11 +88,14 @@ updates:
 
   # Updates the SHA and the "# vX.Y.Z" comment after it. Every action the
   # workflows use, by name: a new one outside this list still gets updates,
-  # in a PR of its own. So does a major of any action.
+  # in a PR of its own. So does a major of any action, hence the limit: room
+  # for a major of each of the nine and the group. The default is 5, and
+  # action majors tend to come out together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 10
     cooldown:
       default-days: 7
     groups:
