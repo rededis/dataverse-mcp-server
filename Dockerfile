@@ -20,7 +20,7 @@ ARG SERVER_VERSION
 RUN SERVER_VERSION="$SERVER_VERSION" npm run build:server
 
 # No shell, uid 65532. Node is /nodejs/bin/node and not on PATH.
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
 WORKDIR /app
 # server.js, server.js.map, LICENSE and licenses/ (third-party licence texts).
 COPY --from=build /app/build/server/ ./
