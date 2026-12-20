@@ -5,9 +5,11 @@
 # Monthly, with minor and patch updates grouped, so a run opens a few PRs.
 # A major arrives apart from them: in a PR of its own, or in a -major group
 # for packages that only work at matching versions. So "minor-patch" in a PR
-# title means no major inside. Merge those PRs before the next monthly run:
-# while one is open, Dependabot may skip the majors of every package its group
-# matches (dependabot/dependabot-core#14202).
+# title means no major inside.
+# Merge the minor-patch PRs before the next monthly run: while one is open,
+# Dependabot may skip the majors of every package its group matches. The fix
+# (dependabot/dependabot-core#16113) is merged but off by default, behind the
+# individual_prs_for_semver_excluded_dependencies flag.
 # The cooldown holds a new release back for a week, which limits exposure to
 # compromised releases.
 version: 2
