@@ -2,8 +2,14 @@
 # action SHAs in the workflows, npm packages in package-lock.json.
 # Not jactionlint, typos or Betterleaks in ci.yml: their versions and sha256
 # digests are bumped by hand (ADR-0003).
-# Monthly and grouped, so a run opens a few PRs. The cooldown holds a new
-# release back for a week, which limits exposure to compromised releases.
+# Monthly, with minor and patch updates grouped, so a run opens a few PRs.
+# A major arrives apart from them: in a PR of its own, or in a -major group
+# for packages that only work at matching versions. So "minor-patch" in a PR
+# title means no major inside. Merge those PRs before the next monthly run:
+# while one is open, Dependabot may skip the majors of every package its group
+# matches (dependabot/dependabot-core#14202).
+# The cooldown holds a new release back for a week, which limits exposure to
+# compromised releases.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -19,35 +25,44 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
-      # @vitest/coverage-v8 requires the exact Vitest as a peer: bumped apart,
-      # npm ci fails with ERESOLVE. Listed by name, not as @vitest/*: a
-      # wildcard loses to the development group below, and coverage-v8 would
-      # land there.
-      vitest:
-        patterns:
-          - vitest
-          - "@vitest/coverage-v8"
+      # Everything but the MCP SDK, production and development alike. vitest
+      # and @vitest/coverage-v8 stay in: their minor and patch updates belong
+      # here, and excluded they would arrive one by one.
+      npm-minor-patch:
+        exclude-patterns:
+          - "@modelcontextprotocol/client"
+          - "@modelcontextprotocol/node"
+          - "@modelcontextprotocol/server"
+        update-types:
+          - minor
+          - patch
       # The SDK's server and client packages each require one exact version
       # of its core package: bumped apart, the tree gets two copies of it.
-      # server and node are production dependencies, client a development one.
-      mcp-sdk:
+      # node has server as a peer. Keep the three names in sync in both SDK
+      # groups and in the exclude list above.
+      mcp-sdk-minor-patch:
         patterns:
           - "@modelcontextprotocol/client"
           - "@modelcontextprotocol/node"
           - "@modelcontextprotocol/server"
-      # The groups below have no patterns, so each would also claim the
-      # packages named above: exclude them, and keep the lists in sync.
-      production:
-        dependency-type: production
-        exclude-patterns:
+        update-types:
+          - minor
+          - patch
+      mcp-sdk-major:
+        patterns:
+          - "@modelcontextprotocol/client"
           - "@modelcontextprotocol/node"
           - "@modelcontextprotocol/server"
-      development:
-        dependency-type: development
-        exclude-patterns:
+        update-types:
+          - major
+      # @vitest/coverage-v8 requires the exact Vitest as a peer: bumped apart,
+      # npm ci fails with ERESOLVE.
+      vitest-major:
+        patterns:
           - vitest
           - "@vitest/coverage-v8"
-          - "@modelcontextprotocol/client"
+        update-types:
+          - major
 
   # Both base images in the Dockerfile. A Node major arrives only for the
   # build stage: the runtime image carries the major in its name
@@ -71,7 +86,7 @@ updates:
 
   # Updates the SHA and the "# vX.Y.Z" comment after it. Every action the
   # workflows use, by name: a new one outside this list still gets updates,
-  # in a PR of its own.
+  # in a PR of its own. So does a major of any action.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -79,7 +94,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      actions:
+      actions-minor-patch:
         patterns:
           - actions/checkout
           - actions/download-artifact
@@ -90,3 +105,6 @@ updates:
           - docker/metadata-action
           - docker/setup-buildx-action
           - hadolint/hadolint-action
+        update-types:
+          - minor
+          - patch
