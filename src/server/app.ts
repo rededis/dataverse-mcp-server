@@ -42,11 +42,7 @@ const notFound = () => Response.json({ error: "not_found" }, { status: 404 });
 
 /** Why a token was refused, as the audit line says. */
 type AuthRefusal =
-  | "missing"
-  | "malformed"
-  | "unknown"
-  | "expired"
-  | "insufficient-scope";
+  "missing" | "malformed" | "unknown" | "expired" | "insufficient-scope";
 
 /**
  * Only `/mcp` is behind the token check. Everything else is answered without
