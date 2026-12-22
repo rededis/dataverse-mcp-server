@@ -12,10 +12,17 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Changed
 
 - **BREAKING:** `get_entity_metadata` returns each column with `AttributeTypeName` as a plain string (such as `MultiSelectPicklistType`, `ImageType` or `FileType`, which `AttributeType` shows only as `Virtual`) in place of `@odata.type`, `DisplayName` as a plain string (`null` when the column has no label), `Description` as a plain string, only when it is not empty, and `RequiredLevel` as its value (`None`, `SystemRequired`, `ApplicationRequired` or `Recommended`) instead of the label and requirement objects, and the JSON is no longer indented. Derived columns, those Dataverse builds from another column (`AttributeOf` set, such as the name and yominame columns of a lookup), are left out unless the new `include_derived` field is `true`; the new `custom_only` field keeps only custom columns. On a system table such as `contact` the result was over 500,000 characters, several times what a client accepts as a tool result, and was cut without saying so; it is now about 70,000. The tool's description says so. The audit log's `records` for `get_entity_metadata` is the number of columns returned, after the filters. (#63).
 - **BREAKING:** `list_entities` returns a JSON object `{tables, total, truncated}` instead of an array, and at most 500 tables, sorted by `LogicalName`. Each table has `LogicalName`, `EntitySetName`, `DisplayName` as a plain string (`null` when the table has no label) and `Description` as a plain string, only when it is not empty; the label objects and `IsCustomEntity` are gone. `total` counts the tables that passed the prefix and solution filters; when it is over 500, `truncated` is `true` and `hint` says to narrow with `prefix` or `solution`. There is no paging. An unfiltered call on an org with over 2000 tables returned several megabytes, far over what a client accepts as a tool result. The tool's description says so. The audit log's `records` for `list_entities` is the number of tables returned, not `total` (#182).
+- `@modelcontextprotocol/server` 2.5 instead of 2.4 (#257).
+
+### Security
+
+- The image is built on a newer distroless base: Node 24.24.0 instead of 24.22.3, a [security release](https://github.com/nodejs/node/blob/main/doc/changelogs/CHANGELOG_V24.md#24.24.0) that fixes 16 CVEs, four of them of high severity (CVE-2026-143941, CVE-2026-143942, CVE-2026-143943 and CVE-2026-143948), and OpenSSL 3.5.10 instead of 3.5.9 in the system packages. The `0.2.0` image carries the older versions. Which of these CVEs can be reached through the server has not been assessed (#254).
 
 ## [0.2.0] - 2026-12-15
 
@@ -63,6 +70,7 @@ A `server-vX.Y.Z` tag needs a `## [X.Y.Z]` section here; a pre-release
 - `@hono/node-server` 2.1.9 and `hono` 4.13.19, which fix [GHSA-jpvv-r467-5p4w](https://github.com/advisories/GHSA-jpvv-r467-5p4w) and [GHSA-qv5m-9pm6-hqp3](https://github.com/advisories/GHSA-qv5m-9pm6-hqp3) in `@hono/node-server` and [GHSA-h7mg-cq63-vhpq](https://github.com/advisories/GHSA-h7mg-cq63-vhpq), [GHSA-4m76-xfj5-7975](https://github.com/advisories/GHSA-4m76-xfj5-7975), [GHSA-4h7h-rv7c-7m2v](https://github.com/advisories/GHSA-4h7h-rv7c-7m2v), [GHSA-46wx-v44x-9hh2](https://github.com/advisories/GHSA-46wx-v44x-9hh2) and [GHSA-3gg2-335m-rxc6](https://github.com/advisories/GHSA-3gg2-335m-rxc6) in `hono`; `server-v0.1.0-rc.1` to `rc.3` carry affected versions (`rc.3` alone for GHSA-qv5m-9pm6-hqp3). None of them reaches the server through these packages: it takes requests through the MCP SDK's Node adapter, not through the code these advisories fix (#184).
 - A request path that URL parsing would change, such as `/x/..\mcp` or `/%2e%2e/mcp`, is refused with 400. Before, it was routed to `/mcp` while a reverse proxy matching the raw path saw a different path, so a path rule at the proxy could be bypassed; `/mcp` still required a bearer token. This is the issue of GHSA-jpvv-r467-5p4w, in the SDK's adapter rather than in `@hono/node-server`; `server-v0.1.0-rc.1` to `rc.3` are affected (#184).
 
-[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.2.0...HEAD
+[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.3.0...HEAD
+[0.3.0]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.2.0...server-v0.3.0
 [0.2.0]: https://github.com/rededis/dataverse-mcp-server/compare/server-v0.1.0...server-v0.2.0
 [0.1.0]: https://github.com/rededis/dataverse-mcp-server/releases/tag/server-v0.1.0
