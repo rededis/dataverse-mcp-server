@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
 ### Changed
 
 - **BREAKING:** `get_entity_metadata` returns each column with `AttributeTypeName` as a plain string (such as `MultiSelectPicklistType`, `ImageType` or `FileType`, which `AttributeType` shows only as `Virtual`) in place of `@odata.type`, `DisplayName` as a plain string (`null` when the column has no label), `Description` as a plain string, only when it is not empty, and `RequiredLevel` as its value (`None`, `SystemRequired`, `ApplicationRequired` or `Recommended`) instead of the label and requirement objects, and the JSON is no longer indented. Derived columns, those Dataverse builds from another column (`AttributeOf` set, such as the name and yominame columns of a lookup), are left out unless the new `include_derived` field is `true`; the new `custom_only` field keeps only custom columns. On a system table such as `contact` the result was over 500,000 characters, several times what a client accepts as a tool result, and was cut without saying so; it is now about 70,000. The tool's description says so (#63).
@@ -342,7 +344,8 @@ All picklist tools accept either `entity_logical_name` + `attribute_logical_name
 - Dataverse Web API v9.2 with OAuth 2.0 client-credentials authentication
 - Supports `@odata.nextLink` pagination for large solutions
 
-[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/rededis/dataverse-mcp-server/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.3...v0.11.0
 [0.10.3]: https://github.com/rededis/dataverse-mcp-server/compare/v0.10.2...v0.10.3
