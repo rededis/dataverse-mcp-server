@@ -8,7 +8,7 @@
 # The bundle is plain JavaScript, the same on every platform: build it once on
 # the builder's own platform, so a multi-platform build runs nothing under
 # emulation (the runtime stage has no RUN).
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS build
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # No .git here: HUSKY=0 skips the prepare script's hook install.
